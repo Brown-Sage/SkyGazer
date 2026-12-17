@@ -119,6 +119,7 @@ export interface DamageCtx {
   source: DmgSource;
   castId?: number;
   cause?: string;
+  noResonance?: boolean;
 }
 
 export interface RunOptions {
@@ -243,6 +244,9 @@ interface PBullet {
   splashDmg: number;
   chain: boolean;
   mark: boolean;
+  orbHeavy: boolean;
+  bonusShot: boolean;
+  ringSprite: Sprite | null;
   source: DmgSource;
   castId: number;
   color: number;
@@ -482,6 +486,7 @@ interface DelayedShot {
   color: number;
   life: number;
   speed: number;
+  r: number;
   castId: number;
   source: DmgSource;
 }
@@ -1282,6 +1287,9 @@ export class Run {
         splashDmg: 0,
         chain: false,
         mark: false,
+        orbHeavy: false,
+        bonusShot: false,
+        ringSprite: null,
         source: 'primary',
         castId: 0,
         color: 0xffffff,
@@ -1301,6 +1309,9 @@ export class Run {
     b.splashDmg = 0;
     b.chain = false;
     b.mark = false;
+    b.orbHeavy = false;
+    b.bonusShot = false;
+    if (b.ringSprite) b.ringSprite.visible = false;
     b.source = 'primary';
     b.castId = 0;
     b.color = 0xffffff;
@@ -1322,6 +1333,7 @@ export class Run {
     if (index < this.bullets.length) this.bullets[index] = last;
     b.active = false;
     b.sprite.visible = false;
+    if (b.ringSprite) b.ringSprite.visible = false;
     this.freeBullets.push(b);
   }
 
@@ -2072,6 +2084,8 @@ export class Run {
     splashDmg?: number;
     chain?: boolean;
     mark?: boolean;
+    orbHeavy?: boolean;
+    bonusShot?: boolean;
     inheritVel?: boolean;
   }): PBullet | null {
     const b = this.acquireBullet();
@@ -2100,6 +2114,23 @@ export class Run {
     b.splashDmg = opts.splashDmg ?? 0;
     b.chain = opts.chain ?? false;
     b.mark = opts.mark ?? false;
+    b.orbHeavy = opts.orbHeavy ?? false;
+    b.bonusShot = opts.bonusShot ?? false;
+    if (b.orbHeavy) {
+      if (!b.ringSprite) {
+        const ring = new Sprite(this.textures.ring);
+        ring.anchor.set(0.5);
+        ring.blendMode = 'add';
+        ring.tint = 0xffffff;
+        this.bulletLayer.addChild(ring);
+        b.ringSprite = ring;
+      }
+      b.ringSprite.visible = true;
+      b.ringSprite.x = b.x;
+      b.ringSprite.y = b.y;
+      b.ringSprite.alpha = 0.9;
+      b.ringSprite.scale.set(0.23);
+    }
     return b;
   }
 
@@ -2107,6 +2138,7 @@ export class Run {
     if (!this.canFire()) return;
     const ship = this.snapshot.shipId;
     const color = this.classic ? 0x9af9ff : this.stats.primaryColor;
+    const shotIndex = this.volleyCount;
     this.volleyCount++;
     this.attackAnimTimer = 0.08;
     this.tutShots++;
@@ -2159,6 +2191,7 @@ export class Run {
     const my = this.py + Math.sin(this.aim) * 22;
     const spec = this.stats.spec;
     const splitEcho = (this.augments.splitEcho ?? 0) > 0 && this.volleyCount % 5 === 0;
+    let eclipseHeavy = false;
 
     switch (ship) {
       case 'vanguard': {
@@ -2170,32 +2203,43 @@ export class Run {
       case 'kestrel': {
         const speedNow = Math.hypot(this.pvx, this.pvy);
         const fast = speedNow > this.stats.speed * 0.75;
-        const spread = spec === 'b' ? 0.025 : fast ? 0.035 : 0.14;
+        const spread = spec === 'b' ? 0.025 : fast ? 0.035 : 0.045;
         for (const s of [-1, 1]) {
           const a = this.aim + s * spread + (Math.random() - 0.5) * 0.01;
-          this.spawnPBullet({ x: mx, y: my, angle: a, speed: 1180, dmg: 0.68, r: 4, life: 0.95, color, scaleX: 0.28, scaleY: 0.6, inheritVel: true });
+          this.spawnPBullet({ x: mx, y: my, angle: a, speed: 1180, dmg: 0.8, r: 4, life: 0.95, color, scaleX: 0.28, scaleY: 0.6, inheritVel: true });
         }
-        if (splitEcho) this.spawnPBullet({ x: mx, y: my, angle: this.aim, speed: 1180, dmg: 0.68, r: 4, life: 0.95, color, scaleX: 0.28, scaleY: 0.6, inheritVel: true });
+        if (speedNow >= this.stats.speed * 0.95) {
+          this.spawnPBullet({ x: mx, y: my, angle: this.aim, speed: 1180, dmg: 0.4, r: 4, life: 0.95, color: this.stats.accent, scaleX: 0.3, scaleY: 0.68, inheritVel: true });
+        }
+        if (splitEcho) this.spawnPBullet({ x: mx, y: my, angle: this.aim, speed: 1180, dmg: 0.8, r: 4, life: 0.95, color, scaleX: 0.28, scaleY: 0.6, inheritVel: true });
         break;
       }
       case 'bastion': {
         const n = spec === 'b' ? 7 : 5;
         const half = 0.32;
+        const centerIndex = (n - 1) / 2;
+        const pelletMul = n === 7 ? 0.8 : 1;
         for (let i = 0; i < n; i++) {
           const off = (i / (n - 1) - 0.5) * 2 * half;
           const a = this.aim + off + (Math.random() - 0.5) * 0.03;
-          this.spawnPBullet({ x: mx, y: my, angle: a, speed: 760, dmg: 0.65 * (n === 7 ? 0.8 : 1), r: 6, life: 0.42, color, scaleX: 0.5, scaleY: 0.5, inheritVel: true });
+          const center = i === centerIndex;
+          const dmg = (center ? 1.6 : 0.85) * pelletMul;
+          const life = center ? 0.95 : 0.65;
+          const sc = center ? 0.72 : 0.5;
+          this.spawnPBullet({ x: mx, y: my, angle: a, speed: 760, dmg, r: 6, life, color, scaleX: sc, scaleY: sc,
+            splashR: center ? 85 : 0, splashDmg: center ? 1.2 : 0, inheritVel: true });
         }
         if (this.coreTimer > 0) {
           // Siege: long-range center slug.
           this.spawnPBullet({ x: mx, y: my, angle: this.aim, speed: 1500, dmg: 2.4, r: 8, life: 1.4, pierce: 2, color: 0xffe6a8, scaleX: 0.55, scaleY: 0.95, inheritVel: true });
         }
-        if (splitEcho) this.spawnPBullet({ x: mx, y: my, angle: this.aim, speed: 760, dmg: 0.33, r: 5, life: 0.42, color, inheritVel: true });
+        if (splitEcho) this.spawnPBullet({ x: mx, y: my, angle: this.aim, speed: 760, dmg: 0.8 * pelletMul, r: 5, life: 0.95, color, inheritVel: true });
         break;
       }
       case 'specter': {
-        let dmg = 4.2;
+        let dmg = 3.4;
         let pierce = 3;
+        const bulletR = 9;
         let fork = false;
         if (spec === 'a') {
           dmg *= 0.85;
@@ -2215,7 +2259,7 @@ export class Run {
           angle: a,
           speed: 1500,
           dmg,
-          r: 7,
+          r: bulletR,
           life: 0.85,
           pierce,
           color,
@@ -2240,6 +2284,7 @@ export class Run {
             color,
             life: 0.85,
             speed: 1500,
+            r: bulletR,
             castId: 0,
             source: 'primary',
           });
@@ -2254,42 +2299,73 @@ export class Run {
         break;
       }
       case 'eclipse': {
-        let splashDmg = 1.7;
-        let splashR = 90;
+        eclipseHeavy = shotIndex % 3 === 0;
+        const directDmg = eclipseHeavy ? 3 : 1;
+        let splashDmg = eclipseHeavy ? 1.7 : 0.5;
+        let splashR = eclipseHeavy ? 90 : 55;
         if (spec === 'b') {
-          splashDmg = 2.3;
-          splashR = 60;
+          splashDmg = eclipseHeavy ? 2.3 : 0.7;
+          splashR = eclipseHeavy ? 60 : 37;
         }
-        const chain = this.coreTimer > 0;
+        const chain = this.coreTimer > 0 && eclipseHeavy;
+        const orbR = eclipseHeavy ? 9 : 6;
+        const orbScale = eclipseHeavy ? 0.68 : 0.46;
+        const sx = this.px + Math.cos(this.aim) * 20;
+        const sy = this.py + Math.sin(this.aim) * 20;
         this.spawnPBullet({
-          x: this.px + Math.cos(this.aim) * 20,
-          y: this.py + Math.sin(this.aim) * 20,
+          x: sx,
+          y: sy,
           angle: this.aim,
-          speed: 720,
-          dmg: 3.0,
-          r: 9,
-          life: 1.65,
+          speed: 980,
+          dmg: directDmg,
+          r: orbR,
+          life: 1.21,
           color,
           tex: 'orb',
-          scaleX: 0.68,
-          scaleY: 0.68,
+          scaleX: orbScale,
+          scaleY: orbScale,
           splashR,
           splashDmg,
           chain,
+          orbHeavy: eclipseHeavy,
           source: 'primary',
         });
-        if (splitEcho) this.spawnPBullet({ x: mx, y: my, angle: this.aim, speed: 720, dmg: 1.5, r: 7, life: 1.65, color, tex: 'orb', scaleX: 0.48, scaleY: 0.48, splashR: splashR * 0.7, splashDmg: splashDmg * 0.5, chain, source: 'primary' });
+        if (splitEcho) {
+          this.spawnPBullet({
+            x: sx,
+            y: sy,
+            angle: this.aim,
+            speed: 980,
+            dmg: directDmg * 0.5,
+            r: orbR,
+            life: 1.21,
+            color,
+            tex: 'orb',
+            scaleX: orbScale,
+            scaleY: orbScale,
+            splashR: splashR * 0.7,
+            splashDmg: splashDmg * 0.5,
+            chain: false,
+            orbHeavy: eclipseHeavy,
+            bonusShot: true,
+            source: 'primary',
+          });
+        }
+        if (eclipseHeavy) {
+          this.fx.ring(sx, sy, 6, 28, color, 0.16, 0.55, 0, 2);
+        }
         break;
       }
     }
 
     this.audio.shoot();
+    const shortLightOrb = ship === 'eclipse' && !eclipseHeavy;
     this.fx.burst(mx, my, {
-      count: this.fxCount(2),
+      count: this.fxCount(shortLightOrb ? 1 : 2),
       speedMin: 40,
       speedMax: 170,
       lifeMin: 0.05,
-      lifeMax: 0.13,
+      lifeMax: shortLightOrb ? 0.09 : 0.13,
       sizeMin: 3,
       sizeMax: 7,
       colors: [0xffffff, color],
@@ -2303,6 +2379,40 @@ export class Run {
       this.pvy -= Math.sin(this.aim) * 7;
     }
     this.fireCooldown = this.fireCooldownMax();
+  }
+
+  private orbImpactFx(b: PBullet): void {
+    if (b.orbHeavy) {
+      this.fx.ring(b.x, b.y, 8, 62, b.color, 0.2, 0.8, 0, 2.2);
+      this.fx.ring(b.x, b.y, 4, 34, 0xffffff, 0.14, 0.6, 0, 1.8);
+      this.fx.burst(b.x, b.y, {
+        count: this.fxCount(10),
+        speedMin: 70,
+        speedMax: 300,
+        lifeMin: 0.1,
+        lifeMax: 0.26,
+        sizeMin: 3,
+        sizeMax: 8,
+        colors: [0xffffff, b.color],
+        drag: 2.5,
+        endScale: 0.04,
+      });
+      this.shake = Math.max(this.shake, 1.6);
+      this.audio.explode(0.28);
+    } else {
+      this.fx.burst(b.x, b.y, {
+        count: this.fxCount(4),
+        speedMin: 30,
+        speedMax: 150,
+        lifeMin: 0.06,
+        lifeMax: 0.14,
+        sizeMin: 2,
+        sizeMax: 5,
+        colors: [0xffffff, b.color],
+        drag: 2.5,
+        endScale: 0.04,
+      });
+    }
   }
 
   private addRibbon(
@@ -2888,7 +2998,7 @@ export class Run {
       const range = d.assault ? 480 : anchor ? 640 : 550;
       const target = this.droneTarget(d, range);
       if (!target) {
-        d.fireTimer = 0.08;
+        d.fireTimer = 0.04;
         continue;
       }
       const marked = !d.assault && this.hiveFocusUid !== 0 && target.uid === this.hiveFocusUid;
@@ -5240,8 +5350,19 @@ export class Run {
       if (orb) {
         const pulse = 1 + Math.sin(b.life * 26) * 0.06;
         sp.scale.set(b.scaleX * pulse, b.scaleY * pulse);
-      } else {
-        sp.scale.set(b.scaleX, b.scaleY);
+        const ring = b.ringSprite;
+        if (b.orbHeavy && ring) {
+          ring.visible = true;
+          ring.x = b.x;
+          ring.y = b.y;
+          ring.rotation = -b.life * 1.4;
+          ring.scale.set(0.23 * (0.94 + 0.08 * Math.sin(b.life * 22)));
+          ring.alpha = 0.82 + 0.14 * Math.sin(b.life * 16);
+        } else if (ring) {
+          ring.visible = false;
+        }
+      } else if (b.ringSprite) {
+        b.ringSprite.visible = false;
       }
       sp.alpha = 1;
     }
@@ -5309,7 +5430,7 @@ export class Run {
         angle: d.angle,
         speed: d.speed,
         dmg: d.dmg,
-        r: 6,
+        r: d.r,
         life: d.life,
         pierce: d.pierce,
         color: d.color,
@@ -6804,7 +6925,7 @@ export class Run {
     if (e.isBoss && e.bossId === 'choir' && e.bState === 90) return;
     // Add the direct bonus before armor and phase gates, never as a second lethal hit.
     let resonant = false;
-    if (!isDot && ctx.source === 'primary' && this.snapshot.shipId === 'eclipse') {
+    if (!isDot && ctx.source === 'primary' && !ctx.noResonance && this.snapshot.shipId === 'eclipse') {
       const hits = (this.resonanceHits.get(e.uid) ?? 0) + 1;
       resonant = hits === 3;
       this.resonanceHits.set(e.uid, resonant ? 0 : hits);
@@ -7886,7 +8007,7 @@ export class Run {
 
         const eUid = e.uid;
         const isEcho = e.kind === 'echo';
-        const ctx: DamageCtx = { source: b.source, castId: b.castId };
+        const ctx: DamageCtx = { source: b.source, castId: b.castId, noResonance: b.bonusShot };
         const ang = Math.atan2(b.vy, b.vx);
         this.fx.hitSpark(b.x, b.y, e.color, ang + Math.PI);
         if (b.mark && !isEcho && e.kind !== 'dummy') {
@@ -7894,6 +8015,7 @@ export class Run {
           this.hiveFocusTimer = 2;
         }
         this.damageEnemy(e, b.dmg, dx, dy, ctx, false);
+        if (b.tex === 'orb' && !isEcho) this.orbImpactFx(b);
 
         if (b.fork && !b.forked && !isEcho) {
           b.forked = true;
@@ -7917,6 +8039,19 @@ export class Run {
         }
 
         if (b.splashR > 0 && !isEcho) {
+          if (b.orbHeavy && !b.bonusShot) {
+            for (let i = 0; i < 6; i++) {
+              const shard = this.spawnPBullet({
+                x: b.x, y: b.y, angle: ang + i * TAU / 6, speed: 730, life: 0.32,
+                dmg: 1, r: 4, color: this.stats.accent, scaleX: 0.32, scaleY: 0.48, source: 'splash',
+              });
+              if (shard) shard.hitUids.push(eUid);
+            }
+          } else if (b.tex !== 'orb') {
+            this.fx.ring(b.x, b.y, 8, b.splashR, b.color, 0.2, 0.85);
+            this.fx.explosion(b.x, b.y, b.color, 0.6);
+            this.audio.explode(0.22);
+          }
           this.areaDamage(b.x, b.y, b.splashR, b.splashDmg, { source: 'splash' }, true, undefined, eUid);
           if (b.chain) {
             let extra: EnemyRec | null = null;

@@ -87,9 +87,9 @@ export const SHIPS: Record<ShipId, ShipDef> = {
     color: 0xa8ff3d,
     accent: 0xe2ff9c,
     primaryName: 'Needles',
-    primaryDesc: 'Pairs of narrow, fast shots with a light spread.',
+    primaryDesc: 'Twin 0.8-damage needles. At full speed a third needle fires down the center.',
     passiveName: 'Slipstream',
-    passiveDesc: 'Moving above 75% cruise speed tightens spread and adds 15% fire rate.',
+    passiveDesc: 'Above 75% speed: tighter spread and +15% fire rate. At 95%: add a 0.4-damage center needle.',
     skillName: 'Afterimage',
     skillDesc: 'Leave a taunting afterimage for 2.5 s. It detonates for 7 damage in a 195-radius lime blast and clears bullets in the blast. 5 s recovery.',
     skillCooldown: 5,
@@ -115,7 +115,7 @@ export const SHIPS: Record<ShipId, ShipDef> = {
     color: 0xffc14d,
     accent: 0xffe6a8,
     primaryName: 'Flak',
-    primaryDesc: 'Short five-pellet fan. Devastating up close.',
+    primaryDesc: 'Five longer-reaching pellets. The center round hits for 1.6 and blasts nearby enemies for 1.2 within 85 units.',
     passiveName: 'Plating',
     passiveDesc: 'After 15 s without hull damage, block one hit. Recharge starts after the block.',
     skillName: 'Bulwark',
@@ -143,7 +143,7 @@ export const SHIPS: Record<ShipId, ShipDef> = {
     color: 0xb06bff,
     accent: 0xe3ccff,
     primaryName: 'Lance',
-    primaryDesc: 'Piercing line shot every 0.45 s. Punishes lined-up targets.',
+    primaryDesc: 'Piercing line shot every 0.24 s. Punishes lined-up targets.',
     passiveName: 'Ambush',
     passiveDesc: 'First shot after a dash deals +50% damage.',
     skillName: 'Phase Veil',
@@ -156,7 +156,7 @@ export const SHIPS: Record<ShipId, ShipDef> = {
     hull: 4,
     speed: 460,
     dashCd: 1.0,
-    fireInterval: 0.45,
+    fireInterval: 0.24,
     specs: [
       { slot: 'a', name: 'Prism', benefit: 'Lance forks after its first hit', downside: 'Primary damage −15%' },
       { slot: 'b', name: 'Needle', benefit: '+30% damage', downside: 'Pierces only one extra target' },
@@ -173,7 +173,7 @@ export const SHIPS: Record<ShipId, ShipDef> = {
     primaryName: 'Beacon',
     primaryDesc: 'Light marking rounds that direct your drones.',
     passiveName: 'Wingmates',
-    passiveDesc: 'Two drones focus the last enemy you hit for 2 s, otherwise the nearest target.',
+    passiveDesc: 'Two drones hunt within 550 units. Beacon marks a target for 2 s, concentrating faster drone volleys on it.',
     skillName: 'Anchor',
     skillDesc: 'Drop an anchor blast at the cursor (5 damage), send drones there for 4 s (6 s Command) with more range and fire rate, then detonate for 6 damage on recall. 6 s recovery.',
     skillCooldown: 6,
@@ -199,20 +199,20 @@ export const SHIPS: Record<ShipId, ShipDef> = {
     color: 0xff4fd8,
     accent: 0xffb3f0,
     primaryName: 'Flux',
-    primaryDesc: 'Slow orbs that burst on impact with a small splash.',
+    primaryDesc: 'One heavy orb (3 damage), then two lights (1 each). Heavy impacts scatter six fragments into the swarm.',
     passiveName: 'Resonance',
-    passiveDesc: 'Every third direct hit on one target creates a small splash.',
+    passiveDesc: 'Every third main-orb hit on the same enemy deals 1.5 extra damage and splashes nearby enemies for 0.9.',
     skillName: 'Gravity Knot',
     skillDesc: 'Collapse a gravity knot at the cursor that pulls enemies for 2 s (1.5 s Orbit), then implodes for 9 damage and clears bullets. 6.5 s recovery.',
     skillCooldown: 6.5,
     coreName: 'Chain Reaction',
-    coreDesc: 'Flux splashes reach one extra nearby target for 8 s.',
+    coreDesc: 'Heavy orb impacts chain to one extra nearby target for 8 s.',
     ultName: 'Singularity',
     ultDesc: 'Pull mobs and consume bullets in a marked area for 3 s, then detonate. Bosses take sustained damage plus the blast.',
     hull: 5,
     speed: 405,
     dashCd: 1.1,
-    fireInterval: 0.36,
+    fireInterval: 0.162,
     specs: [
       { slot: 'a', name: 'Orbit', benefit: 'Pull radius +30%', downside: 'Pull duration −0.5 s' },
       { slot: 'b', name: 'Collapse', benefit: 'Stronger orb splash', downside: 'Smaller splash radius' },
@@ -220,6 +220,69 @@ export const SHIPS: Record<ShipId, ShipDef> = {
     blurb: 'Bends the swarm to your will, then pops it all at once.',
   },
 };
+
+export interface PrimaryFireView {
+  tickGap: number;
+  volleysPerSecond: number;
+  projectilesPerVolley: number;
+  projectilesPerSecond: number;
+  rhythm: string;
+  summary: string;
+}
+
+/** Mirrors the engine's fixed-step cooldown countdown at 60 Hz. */
+export function fireGapTicks(interval: number): number {
+  let cooldown = Math.max(0, interval);
+  for (let ticks = 1; ticks <= 600; ticks++) {
+    cooldown -= 1 / 60;
+    if (cooldown <= 0) return ticks;
+  }
+  return 600;
+}
+
+export function primaryFireView(shipId: ShipId, spec: SpecSlot = null): PrimaryFireView {
+  const tickGap = fireGapTicks(SHIPS[shipId].fireInterval);
+  const volleysPerSecond = 60 / tickGap;
+  let projectilesPerVolley = 1;
+  let rhythm = '1 shot';
+  let summary = '1 shot per volley.';
+
+  switch (shipId) {
+    case 'vanguard':
+      break;
+    case 'kestrel':
+      projectilesPerVolley = 2;
+      rhythm = '2 → 3 needles';
+      summary = 'Twin shots at rest. At 95% speed: three needles per volley, 22.5 projectiles/s.';
+      break;
+    case 'bastion':
+      projectilesPerVolley = spec === 'b' ? 7 : 5;
+      rhythm = `${projectilesPerVolley} pellets`;
+      summary = `${projectilesPerVolley} pellets per volley; the center round reaches farther and explodes on impact.`;
+      break;
+    case 'specter':
+      rhythm = '1 lance';
+      summary = '1 piercing lance per volley; stock one-shots a Shooter.';
+      break;
+    case 'hive':
+      rhythm = '1 round';
+      summary = '1 marking round per volley; drones fire independently.';
+      break;
+    case 'eclipse':
+      rhythm = 'H 3 · L 1 · L 1';
+      summary = 'Aimed orb rhythm: Heavy 3 → Light 1 → Light 1, one orb per volley.';
+      break;
+  }
+
+  return {
+    tickGap,
+    volleysPerSecond,
+    projectilesPerVolley,
+    projectilesPerSecond: volleysPerSecond * projectilesPerVolley,
+    rhythm,
+    summary,
+  };
+}
 
 export const REFIT_TRACKS: Array<{ id: RefitTrack; name: string; desc: string; ranks: [string, string] }> = [
   { id: 'drive', name: 'Drive', desc: 'Cruise speed', ranks: ['+4% cruise speed', '+8% cruise speed'] },

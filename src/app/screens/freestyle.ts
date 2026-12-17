@@ -1,7 +1,7 @@
 import './freestyle.css';
 import type { App } from '../App';
 import { ce, btn, selectBox, checkbox, rangeField, field, clear, fmt, hexCss, portrait } from '../dom';
-import { REFIT_TRACKS, SHIP_ORDER, SHIPS } from '../../content/ships';
+import { REFIT_TRACKS, SHIP_ORDER, SHIPS, primaryFireView } from '../../content/ships';
 import { BOSS_ORDER, BOSSES, ENEMY_DEFS, NORMAL_ENEMY_KINDS, SECTORS, SECTOR_ORDER } from '../../content/enemies';
 import type { FreestyleSetup, FreestylePreset } from '../../run/types';
 import type { EnemyKind, SectorId } from '../../content/enemies';
@@ -267,6 +267,7 @@ export function renderFreestyle(app: App, root: HTMLElement): void {
     clear(quickStats);
     clear(info);
     const st = previewStats(profile, setup.ship, setup.refit, null, 'stock');
+    const fire = primaryFireView(setup.ship, null);
     const stats = ce('div', 'stat-grid');
     const add = (parent: HTMLElement, k: string, v: string): void => {
       const row = ce('div', 'stat-box');
@@ -277,10 +278,12 @@ export function renderFreestyle(app: App, root: HTMLElement): void {
     add(quickStats, 'HULL', String(Math.round(st.hull)));
     add(quickStats, 'SPEED', `${Math.round(st.speed)} u/s`);
     add(quickStats, 'DASH', instant ? 'Instant' : `${st.dashCd.toFixed(2)} s`);
-    add(stats, 'FIRE', `${Math.round(1 / st.fireInterval)}/s`);
+    add(stats, 'AIMED VOLLEYS', `${fire.volleysPerSecond.toFixed(2)}/s`);
+    add(stats, 'PROJECTILES', setup.ship === 'kestrel' ? '2–3/volley' : `${fire.projectilesPerVolley}/volley`);
+    add(stats, 'RHYTHM', fire.rhythm);
     add(stats, 'SKILL RECOVERY', instant ? 'Instant' : `${(st.skillCooldown * (1 - st.cooldownReduction)).toFixed(2)} s`);
     add(stats, 'SHARD CHARGE', `×${st.shardCharge.toFixed(2)}`);
-    info.append(ce('p', 'card-text', ship.blurb), stats);
+    info.append(ce('p', 'card-text', ship.blurb), stats, ce('p', 'card-note', fire.summary));
     const abilities = ce('div', 'ability-list');
     const line = (tag: string, text: string): void => {
       const row = ce('div', 'ability-line');

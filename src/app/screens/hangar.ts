@@ -2,7 +2,7 @@ import type { App } from '../App';
 import { ce, btn, portrait, hexCss } from '../dom';
 import { PAINTS } from '../../content/enemies';
 import { keyLabel } from '../../content/controls';
-import { REFIT_COST, REFIT_TRACKS, SHIP_ORDER, SHIPS, type RefitTrack, type ShipId } from '../../content/ships';
+import { REFIT_COST, REFIT_TRACKS, SHIP_ORDER, SHIPS, primaryFireView, type RefitTrack, type ShipId } from '../../content/ships';
 import { MISSIONS } from '../../content/missions';
 import { SHIP_OFFERS } from '../../content/progression';
 import { previewStats } from '../../run/planner';
@@ -31,6 +31,7 @@ export function renderHangar(app: App, root: HTMLElement, param?: unknown): void
   const ship = SHIPS[shipId];
   const st = profile.data.fleet.ships[shipId];
   const stats = previewStats(profile, shipId);
+  const fire = primaryFireView(shipId, stats.spec);
   const paintId = ownedShip ? st.paint : 'stock';
 
   const wrap = ce('div', 'screen-wrap hangar-wrap');
@@ -128,10 +129,12 @@ export function renderHangar(app: App, root: HTMLElement, param?: unknown): void
   addStat('HULL', String(Math.round(stats.hull)));
   addStat('SPEED', `${Math.round(stats.speed)} u/s`);
   addStat('DASH RECOVERY', `${stats.dashCd.toFixed(2)} s`);
-  addStat('FIRE INTERVAL', `${stats.fireInterval.toFixed(3)} s`);
-  addStat('Q RECOVERY', `${stats.skillCooldown.toFixed(1)} s`);
+  addStat('AIMED VOLLEYS', `${fire.volleysPerSecond.toFixed(2)}/s`);
+  addStat('PROJECTILES', shipId === 'kestrel' ? '2–3/volley' : `${fire.projectilesPerVolley}/volley`);
+  addStat('RHYTHM', fire.rhythm);
+  addStat('SKILL RECOVERY', `${stats.skillCooldown.toFixed(1)} s`);
   addStat('SHARD CHARGE', `×${stats.shardCharge.toFixed(2)}`);
-  specs.append(statGrid);
+  specs.append(statGrid, ce('p', 'card-note', fire.summary));
   detail.append(specs);
   const abilities = ce('div', 'ability-list');
   const line = (tag: string, name: string, desc: string): void => {

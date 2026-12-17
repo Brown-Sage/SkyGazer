@@ -74,7 +74,7 @@ export const AUGMENTS: Record<AugmentId, AugmentDef> = {
   splitEcho: {
     id: 'splitEcho',
     name: 'Split Echo',
-    desc: 'Every fifth primary volley fires one additional half-strength center shot.',
+    desc: 'Every fifth primary volley fires one extra half-strength shot. Eclipse duplicates the current orb size at half damage and 70% splash radius without Resonance or Chain Reaction.',
     cap: 1,
     survival: false,
     icon: '⋔',
