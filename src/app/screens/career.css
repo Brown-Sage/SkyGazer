@@ -1,0 +1,411 @@
+.screen-wrap.career-wrap {
+  width: min(1220px, 100%);
+  gap: clamp(12px, 2vh, 20px);
+  padding-bottom: 16px;
+  --route-muted: #aac2d9;
+}
+
+.career-wrap .head-stats .stat-chip:nth-child(2),
+.career-wrap .route-reward {
+  color: var(--amber);
+}
+
+.career-wrap .route-map {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 8px;
+  background:
+    radial-gradient(ellipse at 50% 120%, #6445a133, transparent 75%),
+    linear-gradient(120deg, #08152bce, #070b1dcc);
+}
+
+.career-wrap .route-sector {
+  --orbit: clamp(52px, 9vh, 76px);
+  position: relative;
+  display: grid;
+  justify-items: center;
+  grid-template-rows: var(--orbit) 1fr auto;
+  padding: 4px 0 10px;
+  color: var(--text);
+  background: transparent;
+  font: 700 15px/1.2 var(--font);
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.career-wrap .route-sector:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: calc(4px + var(--orbit) / 2);
+  left: calc(50% + var(--orbit) * 0.52);
+  width: calc(100% - var(--orbit) * 1.04);
+  border-top: 2px dashed #8097c65c;
+  pointer-events: none;
+}
+
+.career-wrap .route-sector.online::after {
+  border-top: 2px solid var(--mint);
+  box-shadow: 0 0 8px #39f5b38a;
+}
+
+.career-wrap .route-orbit {
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  color: var(--sector);
+  text-shadow: 0 1px 5px #010414, 0 0 16px currentColor;
+  font-size: clamp(15px, 2.6vh, 22px);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.career-wrap .route-orbit canvas {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: -1;
+  width: calc(var(--orbit) * 1.85);
+  max-width: none;
+  pointer-events: none;
+}
+
+.career-wrap .route-status,
+.career-wrap .route-label,
+.career-wrap .route-boss {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-weight: 800;
+  font-size: 11px;
+  color: var(--route-muted);
+}
+
+.career-wrap .route-status {
+  margin-top: 5px;
+}
+
+.career-wrap .online .route-status {
+  color: var(--mint);
+}
+
+.career-wrap .route-sector.locked {
+  color: var(--route-muted);
+}
+
+.career-wrap .route-sector:hover,
+.career-wrap .route-sector[aria-pressed='true'] {
+  color: var(--sector);
+  background: linear-gradient(transparent, color-mix(in srgb, var(--sector) 13%, transparent));
+  box-shadow: inset 0 -3px var(--sector);
+}
+
+.career-wrap .career-layout {
+  grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
+  gap: inherit;
+  align-items: stretch;
+}
+
+.career-wrap .route-list,
+.career-wrap .route-brief {
+  padding: clamp(14px, 2.1vh, 22px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.career-wrap .route-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+  color: var(--sector);
+  font-size: 18px;
+  letter-spacing: 0.08em;
+}
+
+.career-wrap .mission-grid {
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+}
+
+.career-wrap .mission-node {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  opacity: 1;
+}
+
+.career-wrap .mission-node.selected {
+  border-color: var(--sector);
+  background: color-mix(in srgb, var(--sector) 11%, transparent);
+  box-shadow: inset 3px 0 var(--sector);
+}
+
+.career-wrap .mission-id {
+  color: var(--sector);
+  font-size: 12px;
+  letter-spacing: 0.07em;
+}
+
+.career-wrap .mission-name {
+  font-size: 15px;
+  letter-spacing: 0.01em;
+}
+
+.career-wrap .mission-stars {
+  font-size: 16px;
+}
+
+.career-wrap .mission-lock,
+.career-wrap .mission-node.locked:not(.boss-node) .mission-name,
+.career-wrap .route-time,
+.career-wrap .route-details {
+  color: var(--route-muted);
+}
+
+.career-wrap .mission-lock {
+  font-size: 12px;
+}
+
+.career-wrap .route-boss {
+  color: var(--orange);
+  margin-left: 8px;
+}
+
+.career-wrap .brief-title {
+  font-size: clamp(17px, 1.7vw, 22px);
+  letter-spacing: 0.02em;
+}
+
+.career-wrap .route-time {
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+.career-wrap .medal-row {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.career-wrap .medal-star {
+  font-size: 18px;
+  color: var(--route-muted);
+}
+
+.career-wrap .medal-star.earned {
+  color: var(--amber);
+}
+
+.career-wrap .medal-row + .route-label {
+  margin-top: 6px;
+}
+
+.career-wrap .route-reward {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.career-wrap .route-details {
+  margin-top: auto;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.career-wrap .route-details summary {
+  cursor: pointer;
+  padding-block: 8px;
+  font-weight: 700;
+  color: var(--cyan);
+}
+
+.career-wrap .route-details p + p {
+  margin-top: 4px;
+}
+
+.career-wrap .route-dock {
+  position: sticky;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: #080e20fa;
+}
+
+.career-wrap .route-dock .ghost-btn {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 10px;
+  text-align: left;
+  padding: 4px 16px 4px 6px;
+  font-size: 11px;
+}
+
+.career-wrap .route-dock canvas {
+  grid-row: span 2;
+  width: 44px;
+}
+
+.career-wrap .route-ship {
+  letter-spacing: 0.06em;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.career-wrap .route-action {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.career-wrap .route-lock {
+  text-align: right;
+  color: var(--amber);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.career-wrap .route-action .primary-btn {
+  min-width: 220px;
+  white-space: nowrap;
+}
+
+.career-wrap :is(.route-sector, .mission-node, summary) {
+  scroll-margin-block: 88px 120px;
+}
+
+@media (max-width: 760px) {
+  .career-wrap .screen-head {
+    gap: 8px;
+  }
+
+  .career-wrap .head-stats {
+    gap: 5px;
+  }
+
+  .career-wrap .stat-chip {
+    padding: 5px 8px;
+    font-size: 10px;
+    letter-spacing: 0.05em;
+  }
+
+  .career-wrap .career-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .career-wrap .mission-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .career-wrap .route-dock {
+    gap: 6px;
+    padding: 8px;
+    flex-wrap: wrap;
+  }
+
+  .career-wrap .route-ship {
+    font-size: 12px;
+  }
+
+  .career-wrap .route-dock canvas {
+    width: 36px;
+  }
+
+  .career-wrap .route-dock .ghost-btn {
+    column-gap: 4px;
+    font-size: 10px;
+    padding: 4px;
+    letter-spacing: 0.08em;
+  }
+
+  .career-wrap .route-action .primary-btn {
+    min-width: 0;
+    padding: 14px 16px;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+  }
+
+  .career-wrap .route-action:has(.route-lock) {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .career-wrap .route-lock {
+    text-align: left;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .screen-wrap.career-wrap {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .career-wrap .route-map {
+    padding: 3px;
+  }
+
+  .career-wrap .route-sector {
+    --orbit: 38px;
+    font-size: 11px;
+  }
+
+  .career-wrap .route-orbit {
+    font-size: 12px;
+  }
+
+  .career-wrap .route-sector b {
+    max-width: 5em;
+  }
+
+  .career-wrap .route-status {
+    font-size: clamp(8px, 2vw, 10px);
+    letter-spacing: 0.01em;
+  }
+
+  .career-wrap .route-heading {
+    font-size: 15px;
+    margin-bottom: 2px;
+  }
+
+  .career-wrap .route-list,
+  .career-wrap .route-brief {
+    padding: 10px;
+  }
+
+  .career-wrap .mission-node {
+    grid-template-columns: 1fr auto;
+    gap: 3px;
+    padding: 6px 8px;
+  }
+
+  .career-wrap .mission-id,
+  .career-wrap .mission-lock,
+  .career-wrap .route-boss {
+    font-size: 10px;
+  }
+
+  .career-wrap .mission-name {
+    grid-area: 2 / 1 / 3 / -1;
+    font-size: 13px;
+  }
+
+  .career-wrap .mission-stars {
+    font-size: 13px;
+  }
+
+  .career-wrap .route-dock {
+    bottom: max(4px, env(safe-area-inset-bottom));
+  }
+}

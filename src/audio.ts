@@ -4,6 +4,36 @@ const STEP_DUR = 60 / 112 / 4; // 112 BPM, 16th notes
 
 // Four-bar progression: Am, F, C, G (root notes in Hz for bass)
 const BASS_ROOTS = [55.0, 43.65, 65.41, 49.0];
+
+// Distinct bass phrase per boss (4-bar root sets in Hz).
+const BOSS_PHRASES: Record<string, [number[], number[]]> = {
+  prism: [
+    [49.0, 58.27, 43.65, 55.0],
+    [73.42, 87.31, 65.41, 82.41],
+  ],
+  crucible: [
+    [46.25, 46.25, 61.74, 51.91],
+    [69.3, 69.3, 92.5, 77.78],
+  ],
+  binary: [
+    [55.0, 61.74, 65.41, 73.42],
+    [82.41, 92.5, 98.0, 110.0],
+  ],
+  choir: [
+    [65.41, 61.74, 58.27, 55.0],
+    [98.0, 92.5, 87.31, 82.41],
+  ],
+  warden: [BASS_ROOTS, [82.41, 65.41, 98.0, 73.42]],
+};
+function bossRoot(boss: string, bar: number): number {
+  const p = BOSS_PHRASES[boss];
+  return p ? p[0][bar] : BASS_ROOTS[bar];
+}
+function bossFifth(boss: string, bar: number): number {
+  const p = BOSS_PHRASES[boss];
+  return p ? p[1][bar] : BASS_ROOTS[bar] * 1.5;
+}
+
 const ARP_CHORDS: number[][] = [
   [440.0, 523.25, 659.25],
   [349.23, 440.0, 523.25],
@@ -27,6 +57,13 @@ export class AudioEngine {
   private lastHit = 0;
   private lastPickup = 0;
   private lastEnemyShoot = 0;
+  private lastWarning = 0;
+
+  private musicMode: 'battle' | 'hangar' = 'battle';
+  private pressure = 0;
+  private bossPhrase: string | null = null;
+  private musicGain = 0.55;
+  private sfxGain = 0.9;
 
   muted = false;
 
@@ -69,12 +106,12 @@ export class AudioEngine {
       this.master = master;
 
       const sfx = ctx.createGain();
-      sfx.gain.value = 0.9;
+      sfx.gain.value = this.sfxGain;
       sfx.connect(master);
       this.sfxBus = sfx;
 
       const music = ctx.createGain();
-      music.gain.value = 0.55;
+      music.gain.value = this.musicGain;
       music.connect(master);
       this.musicBus = music;
 
@@ -108,6 +145,25 @@ export class AudioEngine {
   toggleMute(): boolean {
     this.setMuted(!this.muted);
     return this.muted;
+  }
+
+  setBusGains(musicGain: number, sfxGain: number): void {
+    this.musicGain = Math.max(0, Math.min(1, musicGain));
+    this.sfxGain = Math.max(0, Math.min(1, sfxGain));
+    if (this.ctx) {
+      const t = this.ctx.currentTime;
+      if (this.musicBus) this.musicBus.gain.setTargetAtTime(this.musicGain, t, 0.03);
+      if (this.sfxBus) this.sfxBus.gain.setTargetAtTime(this.sfxGain, t, 0.03);
+    }
+  }
+
+  /** 0 = base loop, 1 = extra percussion, 2 = full pressure. */
+  setPressure(level: number): void {
+    this.pressure = Math.max(0, Math.min(2, Math.round(level)));
+  }
+
+  setBossPhrase(boss: string | null): void {
+    this.bossPhrase = boss;
   }
 
   // ---------------------------------------------------------------------------
@@ -300,14 +356,99 @@ export class AudioEngine {
     this.noise(this.sfxBus, 1.0, 0.09, 'lowpass', 900, 80, 0.05);
   }
 
+  /** Ultimate charged: a unique short chord, played once (no alarm). */
+  ultReady(): void {
+    if (!this.ensure() || this.muted) return;
+    [440, 659.25, 880, 1318.5].forEach((f, i) => {
+      this.tone(this.sfxBus, f, f, 0.5, 'triangle', 0.045, i * 0.055, 0.012);
+    });
+  }
+
+  skill(): void {
+    if (!this.ensure() || this.muted) return;
+    this.tone(this.sfxBus, 520, 980, 0.16, 'triangle', 0.05);
+    this.noise(this.sfxBus, 0.12, 0.04, 'bandpass', 1400, 3200, 0, 1.4);
+  }
+
+  /** Distinct two-note cue when a ship skill comes off cooldown. */
+  skillReady(): void {
+    if (!this.ensure() || this.muted) return;
+    this.tone(this.sfxBus, 659.25, 659.25, 0.09, 'triangle', 0.03);
+    this.tone(this.sfxBus, 987.77, 987.77, 0.14, 'triangle', 0.03, 0.07);
+  }
+
+  /** Rising two-note flourish when the score chain reaches a new multiplier. */
+  comboUp(mult: number): void {
+    if (!this.ensure() || this.muted) return;
+    const step = Math.min(12, Math.max(1, mult));
+    const f = 392 * Math.pow(1.05946, step);
+    this.tone(this.sfxBus, f, f * 1.02, 0.09, 'triangle', 0.028);
+    this.tone(this.sfxBus, f * 1.5, f * 1.52, 0.13, 'triangle', 0.022, 0.055);
+  }
+
+  /** Soft impact for blocked shots / plating. */
+  clink(): void {
+    if (!this.ensure() || this.muted) return;
+    this.tone(this.sfxBus, 1240, 900, 0.05, 'triangle', 0.025);
+  }
+
+  skillFail(): void {
+    this.deny();
+  }
+
+  /** Signature core pickup: distinct bright chime. */
+  core(): void {
+    if (!this.ensure() || this.muted) return;
+    [783.99, 1046.5, 1568].forEach((f, i) => {
+      this.tone(this.sfxBus, f, f * 1.005, 0.34, 'sine', 0.055, i * 0.05, 0.015);
+    });
+    this.tone(this.sfxBus, 392, 392, 0.4, 'triangle', 0.04, 0, 0.03);
+  }
+
+  warning(): void {
+    if (!this.ensure() || this.muted) return;
+    const t = this.now();
+    if (t - this.lastWarning < 0.16) return;
+    this.lastWarning = t;
+    this.tone(this.sfxBus, 740, 690, 0.1, 'square', 0.022);
+  }
+
+  bossPhase(): void {
+    if (!this.ensure() || this.muted) return;
+    this.tone(this.sfxBus, 110, 55, 0.7, 'sawtooth', 0.09);
+    this.tone(this.sfxBus, 220, 110, 0.6, 'square', 0.035, 0.03);
+    this.noise(this.sfxBus, 0.5, 0.06, 'lowpass', 900, 120, 0.02);
+  }
+
+  draft(): void {
+    if (!this.ensure() || this.muted) return;
+    [523.25, 783.99, 1046.5, 1568].forEach((f, i) => {
+      this.tone(this.sfxBus, f, f, 0.28, 'triangle', 0.04, i * 0.06, 0.015);
+    });
+  }
+
+  uiClick(): void {
+    if (!this.ensure() || this.muted) return;
+    this.tone(this.sfxBus, 660, 880, 0.05, 'triangle', 0.028);
+  }
+
   // ---------------------------------------------------------------------------
   // Procedural synthwave loop
   // ---------------------------------------------------------------------------
 
-  startMusic(): void {
+  /** Start (or switch) the single music scheduler. Never creates duplicate intervals. */
+  startMusic(mode: 'battle' | 'hangar' = 'battle'): void {
     const ctx = this.ensure();
-    if (!ctx || this.musicOn) return;
+    if (!ctx) return;
+    if (this.musicOn) {
+      if (this.musicMode === mode) return;
+      this.musicMode = mode;
+      this.step = 0;
+      this.nextNoteTime = ctx.currentTime + 0.08;
+      return;
+    }
     this.musicOn = true;
+    this.musicMode = mode;
     this.step = 0;
     this.nextNoteTime = ctx.currentTime + 0.08;
     this.musicTimer = window.setInterval(() => this.scheduleMusic(), 45);
@@ -400,12 +541,34 @@ export class AudioEngine {
     if (!this.ctx) return;
     const bar = step >> 4;
     const s = step & 15;
-    const root = BASS_ROOTS[bar];
+
+    if (this.musicMode === 'hangar') {
+      // Quiet launch-bay pad: slow open chords, no percussion.
+      if (s === 0) {
+        const chord = ARP_CHORDS[bar];
+        for (const f of chord) {
+          this.musicTone(f / 2, f / 2, 2.35, 'sine', 0.028, t);
+          this.musicTone(f / 4, f / 4, 2.35, 'triangle', 0.016, t, 600);
+        }
+        this.musicTone(BASS_ROOTS[bar], BASS_ROOTS[bar], 2.1, 'triangle', 0.035, t, 300);
+      }
+      if (s === 8) {
+        const chord = ARP_CHORDS[bar];
+        this.musicTone(chord[2], chord[2], 0.9, 'sine', 0.018, t);
+      }
+      return;
+    }
+
+    const root = this.bossPhrase ? bossRoot(this.bossPhrase, bar) : BASS_ROOTS[bar];
 
     // Bass: driving 8th notes with octave accents
     if (s % 2 === 0) {
       const octave = s === 2 || s === 10 ? 2 : s === 6 ? 1.5 : 1;
       this.musicTone(root * octave, root * octave * 0.98, STEP_DUR * 1.7, 'sawtooth', 0.11, t, 420);
+      if (this.bossPhrase && s === 14) {
+        const phrase = bossFifth(this.bossPhrase, bar);
+        this.musicTone(phrase, phrase * 0.98, STEP_DUR * 1.4, 'square', 0.05, t, 520);
+      }
     }
 
     // Arpeggio: 16th-note plucks
@@ -431,6 +594,16 @@ export class AudioEngine {
     // Snare-ish clap on 2 and 4
     if (s === 4 || s === 12) {
       this.musicNoise(0.11, 0.055, 'bandpass', 1700, t);
+    }
+
+    // Extra percussion under pressure (never used by Classic).
+    if (this.pressure >= 1) {
+      if (s === 14) this.musicNoise(0.09, 0.05, 'bandpass', 1900, t);
+      if (s % 2 === 1) this.musicNoise(0.025, 0.02, 'highpass', 9200, t);
+    }
+    if (this.pressure >= 2) {
+      if (s === 7 || s === 15) this.musicTone(180, 70, 0.12, 'sine', 0.11, t);
+      if (s % 4 === 3) this.musicNoise(0.04, 0.035, 'highpass', 5200, t);
     }
   }
 

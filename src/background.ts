@@ -9,11 +9,15 @@ export class Background {
   private blobA: Sprite;
   private blobB: Sprite;
   private blobC: Sprite;
+  private stars: Array<{ sprite: Sprite; nx: number; ny: number; speed: number; phase: number; baseAlpha: number; baseScale: number }> = [];
   private time = 0;
   private w = 0;
   private h = 0;
 
+  private readonly textures: GameTextures;
+
   constructor(textures: GameTextures) {
+    this.textures = textures;
     this.grid = new TilingSprite({
       texture: textures.grid,
       width: 100,
@@ -45,11 +49,33 @@ export class Background {
     this.blobC.alpha = 0.14;
     this.container.addChild(this.blobC);
 
+    // Subtle drifting starfield for depth.
+    const starTints = [0xdff8ff, 0xffffff, 0xbfe9ff, 0xffd8f2, 0xb9c8ff];
+    for (let i = 0; i < 70; i++) {
+      const sprite = new Sprite(textures.particle);
+      sprite.anchor.set(0.5);
+      sprite.blendMode = 'add';
+      sprite.tint = starTints[i % starTints.length];
+      const baseScale = 0.035 + Math.random() * 0.1;
+      sprite.scale.set(baseScale);
+      const star = {
+        sprite,
+        nx: Math.random(),
+        ny: Math.random(),
+        speed: 0.002 + Math.random() * 0.007,
+        phase: Math.random() * Math.PI * 2,
+        baseAlpha: 0.18 + Math.random() * 0.42,
+        baseScale,
+      };
+      this.stars.push(star);
+      this.container.addChild(sprite);
+    }
+
     this.vignette = new Sprite(textures.vignette);
     this.vignette.anchor.set(0);
   }
 
-  resize(w: number, h: number): void {
+  resize(w: number, h: number, _insetX = 0, _insetY = 0): void {
     this.w = w;
     this.h = h;
     this.grid.width = w;
@@ -65,6 +91,20 @@ export class Background {
     this.blobC.position.set(w * 0.6, h * 0.1);
   }
 
+  /** Re-tint the grid and nebula layers for a sector palette (or hangar). */
+  setSector(color = 0x59d7ff, opts: { gridAlpha?: number; nebulaA?: number; nebulaB?: number; speed?: number } = {}): void {
+    this.grid.tint = color;
+    this.grid.alpha = opts.gridAlpha ?? 0.3;
+    const r = (color >> 16) & 0xff;
+    const g = (color >> 8) & 0xff;
+    const b = color & 0xff;
+    this.blobA.tint = (Math.round(r * 0.45) << 16) | (Math.round(g * 0.45) << 8) | Math.round(b * 0.9);
+    this.blobB.tint = (Math.round(r * 0.7) << 16) | (Math.round(g * 0.2) << 8) | Math.round(b * 0.6);
+    this.blobA.alpha = opts.nebulaA ?? 0.3;
+    this.blobB.alpha = opts.nebulaB ?? 0.2;
+    this.grid.tilePosition.x = 0;
+  }
+
   update(dt: number): void {
     this.time += dt;
     this.grid.tilePosition.x += 14 * dt;
@@ -75,5 +115,17 @@ export class Background {
     this.blobA.position.set(w * 0.22 + Math.sin(t * 0.11) * w * 0.04, h * 0.28 + Math.cos(t * 0.09) * h * 0.04);
     this.blobB.position.set(w * 0.82 + Math.cos(t * 0.08) * w * 0.05, h * 0.74 + Math.sin(t * 0.12) * h * 0.05);
     this.blobC.position.set(w * 0.6 + Math.sin(t * 0.07 + 1) * w * 0.06, h * 0.1 + Math.cos(t * 0.1) * h * 0.03);
+    for (const st of this.stars) {
+      st.ny -= st.speed * dt;
+      if (st.ny < 0) {
+        st.ny += 1;
+        st.nx = Math.random();
+      }
+      const twinkle = 0.7 + 0.3 * Math.sin(t * 1.7 + st.phase);
+      st.sprite.position.set(st.nx * w, st.ny * h);
+      st.sprite.alpha = st.baseAlpha * twinkle;
+      const pulse = st.baseScale * (0.85 + 0.25 * Math.sin(t * 2.1 + st.phase));
+      st.sprite.scale.set(pulse);
+    }
   }
 }

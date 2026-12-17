@@ -10,7 +10,7 @@
     />
     <meta
       name="description"
-      content="NEON VANGUARD — a fast, neon-soaked top-down arena shooter. Survive the grid, outgun the swarm, break the Warden."
+      content="NEON VANGUARD — a fast, neon-soaked top-down arena shooter. Relight the stations, unlock six ships, and outgun the Choir."
     />
     <title>NEON VANGUARD</title>
   </head>
@@ -19,125 +19,19 @@
 
     <div id="ui">
       <div id="scanlines" aria-hidden="true"></div>
-
+      <div id="screen-root"></div>
+      <div id="hud-root" class="hidden"></div>
+      <div id="flight-overlays"></div>
       <div id="reticle" aria-hidden="true">
         <div class="ring"></div>
         <div class="dot"></div>
       </div>
-
-      <!-- HUD -->
-      <div id="hud" class="hidden">
-        <div class="hud-top">
-          <div class="hud-left">
-            <div class="stat-label">SCORE</div>
-            <div class="stat-value" id="score">0</div>
-            <div class="combo" id="combo">
-              <span id="combo-val">x1</span>
-              <div class="combo-bar"><div id="combo-fill"></div></div>
-            </div>
-          </div>
-
-          <div class="hud-center">
-            <div class="wave-chip"><span class="wave-label">WAVE</span> <span id="wave-val">01</span></div>
-            <div id="boss-bar" class="boss-bar hidden">
-              <div class="boss-name"><span id="boss-name">WARDEN</span><span id="boss-pct">100%</span></div>
-              <div class="boss-track"><div class="boss-fill" id="boss-fill"></div></div>
-            </div>
-          </div>
-
-          <div class="hud-right">
-            <button id="btn-sound" class="icon-btn ui-clickable" title="Toggle sound (M)" aria-label="Toggle sound">
-              SND
-            </button>
-            <button id="btn-pause" class="icon-btn ui-clickable" title="Pause (P / Esc)" aria-label="Pause">
-              II
-            </button>
-          </div>
-        </div>
-
-        <div class="hud-bottom">
-          <div class="hud-bottom-left">
-            <div class="hud-caption">HULL</div>
-            <div id="hp-pips" class="hp-pips"></div>
-            <div class="dash-meter">
-              <span class="hud-caption">DASH</span>
-              <div class="bar dash-bar"><div class="bar-fill dash-fill" id="dash-fill"></div></div>
-            </div>
-          </div>
-
-          <div class="hud-bottom-right">
-            <div class="nova-head">
-              <span class="hud-caption" id="nova-label">NOVA</span>
-              <span class="nova-key" id="nova-key">[E]</span>
-            </div>
-            <div class="bar nova-bar"><div class="bar-fill nova-fill" id="nova-fill"></div></div>
-          </div>
-        </div>
-      </div>
-
       <div id="wave-banner" class="hidden" aria-live="polite">
-        <div class="banner-main" id="banner-main">WAVE 1</div>
-        <div class="banner-sub" id="banner-sub">INCOMING</div>
+        <div class="banner-main" id="banner-main"></div>
+        <div class="banner-sub" id="banner-sub"></div>
       </div>
-
       <div id="toast" class="hidden" role="status"></div>
-
-      <!-- Start overlay -->
-      <section id="overlay-start" class="overlay">
-        <div class="panel start-panel">
-          <div class="kicker">// ARCADE ARENA PROTOCOL</div>
-          <h1 class="title">NEON<br /><span>VANGUARD</span></h1>
-          <p class="tagline">Survive the grid. Outgun the swarm. Break the Warden.</p>
-
-          <div class="controls-grid">
-            <div class="control"><span class="key">W A S D</span><span>Move</span></div>
-            <div class="control"><span class="key">MOUSE</span><span>Aim &amp; Fire</span></div>
-            <div class="control"><span class="key">SHIFT / RMB</span><span>Phase Dash</span></div>
-            <div class="control"><span class="key">E</span><span>Nova Blast</span></div>
-          </div>
-
-          <button id="btn-start" class="primary-btn ui-clickable">START RUN <span class="btn-icon">▶</span></button>
-
-          <div class="start-foot">
-            <span>BEST <b id="best-start">0</b></span>
-            <span class="sep">·</span>
-            <span>PRESS <b>ENTER</b></span>
-          </div>
-        </div>
-      </section>
-
-      <!-- Pause overlay -->
-      <section id="overlay-pause" class="overlay hidden">
-        <div class="panel small-panel">
-          <div class="kicker">// SYSTEM HOLD</div>
-          <h2 class="overlay-title">PAUSED</h2>
-          <div class="btn-row">
-            <button id="btn-resume" class="primary-btn ui-clickable">RESUME</button>
-            <button id="btn-restart-pause" class="ghost-btn ui-clickable">RESTART</button>
-          </div>
-          <p class="hint">Press <b>ESC</b> or <b>P</b> to resume</p>
-        </div>
-      </section>
-
-      <!-- Game over overlay -->
-      <section id="overlay-over" class="overlay hidden">
-        <div class="panel over-panel">
-          <div class="kicker danger">// SIGNAL LOST</div>
-          <h2 class="overlay-title danger-title">GAME OVER</h2>
-          <div id="new-best" class="new-best hidden">★ NEW HIGH SCORE ★</div>
-
-          <div class="result-grid">
-            <div class="result"><span class="stat-label">SCORE</span><b id="final-score">0</b></div>
-            <div class="result"><span class="stat-label">WAVE</span><b id="final-wave">1</b></div>
-            <div class="result"><span class="stat-label">KILLS</span><b id="final-kills">0</b></div>
-            <div class="result"><span class="stat-label">BEST</span><b id="final-best">0</b></div>
-          </div>
-
-          <button id="btn-retry" class="primary-btn ui-clickable">RETRY RUN <span class="btn-icon">↻</span></button>
-          <p class="hint">Press <b>ENTER</b> to retry</p>
-        </div>
-      </section>
-
+      <div id="modal-root"></div>
       <div id="hit-flash" aria-hidden="true"></div>
     </div>
 

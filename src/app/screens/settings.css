@@ -1,0 +1,317 @@
+.screen-wrap.settings-wrap {
+  max-width: 1080px;
+  container: settings / inline-size;
+  touch-action: pan-y;
+}
+
+.settings-overlay .settings-panel {
+  min-width: 0;
+  touch-action: pan-y;
+}
+
+.settings-inner .settings-wrap {
+  padding: 0;
+}
+
+.settings-wrap .screen-head {
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.settings-wrap .screen-title {
+  margin: 0;
+}
+
+.settings-status {
+  color: var(--mint);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.settings-status::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 10px currentColor;
+  vertical-align: 1px;
+}
+
+.settings-status.warn {
+  color: var(--amber);
+}
+
+.settings-wrap .settings-layout {
+  display: grid;
+  grid-template-columns: minmax(192px, 25%) minmax(0, 1fr);
+  gap: 18px;
+}
+
+.settings-wrap .settings-nav {
+  align-self: start;
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+}
+
+.settings-wrap .settings-tab {
+  min-height: 48px;
+  padding: 10px 16px;
+  font: 650 15px/1.25 var(--font);
+  color: #bbd0e5;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.settings-wrap .settings-tab:hover,
+.settings-wrap .binding-btn:not(.capturing):hover {
+  background-color: rgba(93, 242, 255, 0.08);
+  color: white;
+}
+
+.settings-wrap .settings-tab[aria-selected='true'] {
+  color: var(--cyan);
+  border-color: var(--panel-border);
+  background: linear-gradient(90deg, rgba(93, 242, 255, 0.16), rgba(93, 242, 255, 0.06));
+  box-shadow: inset 3px 0 var(--cyan);
+}
+
+.settings-wrap .settings-card {
+  min-width: 0;
+  padding: clamp(20px, 3vw, 32px);
+  gap: 12px;
+}
+
+.settings-wrap .settings-card[hidden],
+.settings-wrap .card-note:empty {
+  display: none;
+}
+
+.settings-wrap .settings-heading {
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1.25;
+  margin-bottom: 4px;
+}
+
+.settings-wrap .settings-card > :is(.check-field, .range-field, .field) {
+  min-height: 58px;
+  border-top: 1px solid rgba(196, 224, 255, 0.12);
+  padding: 12px 0 2px;
+}
+
+.settings-wrap .check-field,
+.settings-wrap .field-label {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+
+.settings-wrap .check-field {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+
+.settings-wrap .check-field input {
+  flex-shrink: 0;
+  width: 44px;
+  height: 24px;
+}
+
+@media (forced-colors: none) {
+  .settings-wrap .check-field input {
+    appearance: none;
+    padding: 3px;
+    border: 1px solid rgba(196, 224, 255, 0.35);
+    background: rgba(196, 224, 255, 0.12);
+    color: #b3cada;
+    border-radius: 16px;
+  }
+
+  .settings-wrap .check-field input::before {
+    content: '';
+    display: block;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .settings-wrap .check-field input:checked {
+    border-color: var(--mint);
+    background: var(--mint);
+    color: var(--bg);
+  }
+
+  .settings-wrap .check-field input:checked::before {
+    transform: translateX(20px);
+  }
+}
+
+.settings-wrap :is(.check-field, .range-field, .field):has(:disabled),
+.settings-wrap .binding-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.settings-wrap .range-field {
+  display: grid;
+  grid-template-columns: minmax(132px, 32%) minmax(0, 1fr) 54px;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-wrap .range-head {
+  display: contents;
+}
+
+.settings-wrap .range {
+  grid-area: 1 / 2;
+  height: 28px;
+  min-width: 0;
+}
+
+.settings-wrap .range-val {
+  grid-area: 1 / 3;
+  font-size: 14px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.settings-wrap .field {
+  gap: 10px;
+}
+
+.settings-wrap .field:has(.input) {
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.settings-wrap .input {
+  max-width: 260px;
+  font: 600 14px var(--font);
+}
+
+.settings-wrap .card-note,
+.settings-wrap .binding-label {
+  color: #b5c9df;
+  font-size: 14px;
+  letter-spacing: 0.01em;
+}
+
+.settings-wrap .bindings-grid {
+  gap: 4px 26px;
+}
+
+.settings-wrap .binding-btn {
+  min-height: 36px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.settings-wrap .small-btn {
+  align-self: flex-start;
+  padding: 10px 14px;
+  letter-spacing: 0.04em;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.settings-wrap .data-area {
+  font-size: 12px;
+}
+
+.settings-wrap .settings-developer {
+  padding-top: 12px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.settings-wrap .settings-developer summary {
+  cursor: pointer;
+  color: #b5c9df;
+  font-size: 14px;
+  padding: 8px 0;
+}
+
+.settings-wrap .settings-developer summary:hover {
+  color: var(--cyan);
+}
+
+.settings-wrap .settings-developer .check-field {
+  min-height: 48px;
+}
+
+@container settings (max-width: 800px) {
+  .settings-wrap .bindings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container settings (max-width: 700px) {
+  .settings-wrap .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .settings-wrap .settings-nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 6px;
+  }
+
+  .settings-wrap .settings-tab {
+    text-align: center;
+    font-size: 13px;
+    min-height: 40px;
+    padding: 8px 4px;
+  }
+
+  .settings-wrap .settings-card {
+    padding: 16px;
+    gap: 8px;
+  }
+}
+
+@container settings (max-width: 390px) {
+  .settings-wrap .settings-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .settings-wrap .range-field {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+  }
+
+  .settings-wrap .range-val {
+    grid-area: 1 / 2;
+  }
+
+  .settings-wrap .range {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+
+  .settings-wrap .input {
+    max-width: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .overlay.settings-overlay {
+    padding: 8px;
+  }
+
+  .settings-overlay .settings-panel {
+    padding: 14px;
+    max-height: 96vh;
+  }
+}

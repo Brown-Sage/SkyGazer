@@ -1,0 +1,368 @@
+.log-wrap {
+  --log-soft: #adc4dc;
+  --log-line: rgba(165, 209, 255, 0.16);
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.log-wrap .screen-head {
+  align-items: center;
+  gap: 12px;
+}
+
+.log-wrap .tab-row {
+  flex: 0 1 620px;
+}
+
+.log-wrap .tab-btn {
+  flex: 1 0 94px;
+  padding: 12px 6px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.log-wrap .fl-panel:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  scroll-margin-top: 100px;
+}
+
+.log-wrap .fl-section {
+  min-width: 0;
+  padding: clamp(14px, 1.6vw, 22px);
+}
+
+.log-wrap .content-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--tone, var(--text));
+  margin-bottom: 14px;
+  text-transform: uppercase;
+}
+
+.log-wrap .fl-note,
+.log-wrap .fl-flight,
+.log-wrap .fl-progress,
+.log-wrap .fl-mission,
+.log-wrap .fl-entry {
+  color: var(--log-soft);
+}
+
+.log-wrap .fl-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+}
+
+.log-wrap .fl-bests,
+.log-wrap .fl-progress,
+.log-wrap .fl-ships,
+.log-wrap .fl-missions,
+.log-wrap .fl-collection {
+  display: grid;
+  gap: 12px;
+}
+
+.log-wrap .fl-bests,
+.log-wrap .fl-ships {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.log-wrap .fl-bests .fl-section {
+  display: flex;
+  flex-direction: column;
+  border-top: 2px solid var(--tone);
+  background: linear-gradient(125deg, color-mix(in srgb, var(--tone) 13%, transparent), transparent 80%), #090e20;
+}
+
+.log-wrap .fl-bests .content-title {
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+
+.log-wrap .fl-bests strong {
+  font-size: clamp(26px, 3vw, 40px);
+  font-weight: 900;
+  line-height: 1.2;
+  margin-bottom: 6px;
+}
+
+.log-wrap .fl-bests .fl-label {
+  color: var(--log-soft);
+}
+
+.log-wrap .fl-progress,
+.log-wrap .fl-missions {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.log-wrap .fl-progress b {
+  color: var(--text);
+  font-size: 18px;
+  margin-right: 8px;
+}
+
+.log-wrap .fl-track {
+  height: 5px;
+  background: var(--log-line);
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.log-wrap .fl-track > div {
+  height: 100%;
+}
+
+.log-wrap .fl-progress + p {
+  margin-top: 14px;
+}
+
+.log-wrap .fl-ship,
+.log-wrap .fl-mission,
+.log-wrap .fl-entry {
+  background: rgba(170, 204, 255, .035);
+  border: 1px solid var(--log-line);
+  border-radius: 5px;
+  padding: 14px;
+}
+
+.log-wrap .fl-ship h3,
+.log-wrap .fl-ship p,
+.log-wrap .fl-mission .fl-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.log-wrap .fl-ship h3 {
+  margin-bottom: 8px;
+  letter-spacing: .08em;
+}
+
+.log-wrap .fl-ship p {
+  justify-content: space-between;
+  padding-block: 4px;
+}
+
+.log-wrap .fl-ship b,
+.log-wrap .fl-daily th {
+  color: var(--log-soft);
+}
+
+.log-wrap .fl-daily {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: right;
+}
+
+.log-wrap .fl-daily :is(td, th) {
+  border-bottom: 1px solid var(--log-line);
+  padding-block: 8px;
+}
+
+.log-wrap .fl-daily :first-child:is(td, th) {
+  width: 40%;
+  text-align: left;
+}
+
+.log-wrap .fl-daily td:last-child,
+.log-wrap .fl-earned {
+  color: var(--mint);
+}
+
+.log-wrap .fl-mission {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.log-wrap .fl-mission .fl-label {
+  justify-content: space-between;
+  color: var(--tone);
+}
+
+.log-wrap .stars-cell,
+.log-wrap .fl-count {
+  font-size: 15px;
+  letter-spacing: .06em;
+}
+
+.log-wrap .fl-mission h3,
+.log-wrap .fl-flight h3,
+.log-wrap .fl-flight b {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.log-wrap .fl-mission p {
+  display: flex;
+  gap: 6px;
+}
+
+.log-wrap .fl-mission footer {
+  border-top: 1px solid var(--log-line);
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.log-wrap .fl-count {
+  color: var(--cyan);
+}
+
+.log-wrap .fl-collection {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+
+.log-wrap .fl-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 2px solid var(--tone);
+  background: radial-gradient(ellipse at 50% 80px, color-mix(in srgb, var(--tone) 14%, transparent), transparent 150px), #090e20;
+}
+
+.log-wrap .fl-entry h3 {
+  color: var(--text);
+  letter-spacing: .1em;
+  text-align: center;
+}
+
+.log-wrap .fl-portrait {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 108px;
+  aspect-ratio: 1;
+  align-self: center;
+  color: var(--tone);
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  font-size: 36px;
+  font-weight: 900;
+}
+
+.log-wrap .fl-portrait::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border: 2px solid;
+  border-block-color: transparent;
+  border-radius: inherit;
+  transform: rotate(45deg);
+}
+
+.log-wrap .fl-portrait canvas {
+  width: 96px;
+  height: 96px;
+  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--tone) 50%, transparent));
+}
+
+.log-wrap .fl-tip {
+  border-top: 1px solid var(--log-line);
+  padding-top: 10px;
+  margin-top: auto;
+  color: var(--cyan);
+}
+
+.log-wrap .fl-locked {
+  --tone: #7787a4;
+  border-top-color: var(--log-line);
+}
+
+.log-wrap .fl-locked h3 {
+  color: var(--log-soft);
+  font-size: 13px;
+  text-transform: uppercase;
+}
+
+.log-wrap .fl-flight {
+  display: grid;
+  grid-template-columns: 1.3fr .7fr 1.3fr .9fr;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--log-line);
+}
+
+.log-wrap .fl-flight span {
+  display: block;
+}
+
+.log-wrap .fl-flight time {
+  text-align: right;
+}
+
+.log-wrap .fl-flight .fl-earned {
+  color: var(--mint);
+}
+
+.log-wrap .fl-flight .fl-failed {
+  color: #ff73ab;
+}
+
+@media (max-width: 1040px) {
+  .log-wrap .fl-missions,
+  .log-wrap .fl-ships,
+  .log-wrap .fl-progress {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .log-wrap .fl-bests,
+  .log-wrap .fl-ships {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .log-wrap .fl-bests .fl-section {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 8px;
+    border-top: 1px solid var(--log-line);
+    border-left: 2px solid var(--tone);
+  }
+
+  .log-wrap .fl-bests strong {
+    grid-area: 1 / 2 / 3;
+    align-self: center;
+    margin: 0;
+    text-align: right;
+  }
+
+  .log-wrap .fl-flight {
+    grid-template-columns: 1.2fr 1fr;
+  }
+
+  .log-wrap .fl-flight > :nth-child(2) {
+    text-align: right;
+  }
+}
+
+@media (max-width: 580px) {
+  .log-wrap .fl-missions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .log-wrap .tab-row {
+    gap: 6px;
+  }
+
+  .log-wrap .tab-btn {
+    flex-basis: 30%;
+    letter-spacing: .03em;
+  }
+
+  .log-wrap .fl-progress b {
+    display: block;
+  }
+}

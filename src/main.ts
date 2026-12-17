@@ -1,10 +1,9 @@
 import './style.css';
 import { Application } from 'pixi.js';
 import { AudioEngine } from './audio';
-import { Game } from './game';
 import { Input } from './input';
 import { createTextures } from './textures';
-import { UI } from './ui';
+import { App } from './app/App';
 
 async function boot(): Promise<void> {
   const app = new Application();
@@ -25,54 +24,18 @@ async function boot(): Promise<void> {
   const textures = createTextures();
   const input = new Input(app.canvas);
   const audio = new AudioEngine();
-
-  let game!: Game;
-  let ui!: UI;
-
-  const toggleSound = (): void => {
-    audio.unlock();
-    audio.toggleMute();
-    ui.setMuted(audio.muted);
-  };
-
-  ui = new UI({
-    onStart: () => {
-      audio.unlock();
-      game.startRun();
-    },
-    onResume: () => game.resume(),
-    onRestart: () => {
-      audio.unlock();
-      game.startRun();
-    },
-    onToggleSound: toggleSound,
-    onPauseToggle: () => {
-      if (game.state === 'playing') game.pause();
-      else if (game.state === 'paused') game.resume();
-    },
-  });
-
-  game = new Game(app, textures, input, audio, ui, { onToggleSound: toggleSound });
-  ui.setMuted(audio.muted);
-
-  // Browsers require a user gesture before audio can start.
-  window.addEventListener('pointerdown', () => audio.unlock(), { passive: true });
-  window.addEventListener('keydown', () => audio.unlock(), { passive: true });
-
-  // Pause automatically when the tab loses focus mid-run.
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && game.state === 'playing') game.pause();
-  });
-  window.addEventListener('blur', () => {
-    if (game.state === 'playing') game.pause();
-  });
+  const gameApp = new App(app, textures, input, audio);
 
   app.ticker.add((ticker) => {
-    game.frame(ticker.deltaMS);
+    gameApp.tick(ticker.deltaMS);
   });
 
-  if (import.meta.env.DEV) {
-    (window as unknown as { __NV: unknown }).__NV = { app, game, audio, ui };
+  const devHandle =
+    (import.meta.env && import.meta.env.DEV) ||
+    location.hostname === '127.0.0.1' ||
+    location.hostname === 'localhost';
+  if (devHandle) {
+    (window as unknown as { __NV: unknown }).__NV = { app, gameApp, audio, input, textures };
   }
 }
 

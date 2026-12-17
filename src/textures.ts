@@ -1,4 +1,5 @@
 import { Texture } from 'pixi.js';
+import type { ShipId } from './content/ships';
 
 export const RING_TEX_RADIUS = 46;
 
@@ -9,15 +10,27 @@ export interface GameTextures {
   orb: Texture;
   bullet: Texture;
   ship: Texture;
+  ships: Record<ShipId, Texture>;
   grunt: Texture;
   darter: Texture;
   shooter: Texture;
   tank: Texture;
   boss: Texture;
+  raider: Texture;
+  mirror: Texture;
+  leech: Texture;
+  echo: Texture;
+  dummy: Texture;
+  prism: Texture;
+  crucible: Texture;
+  binary: Texture;
+  choir: Texture;
+  core: Texture;
   shard: Texture;
   health: Texture;
   grid: Texture;
   vignette: Texture;
+  planet: Texture;
 }
 
 const SS = 2; // supersampling factor for canvas-drawn textures
@@ -267,6 +280,337 @@ export function createTextures(): GameTextures {
     brightDot(ctx, 0, -5, 2.1, 7);
   });
 
+  // --- Fleet silhouettes (all face up; cosmetic wings only) ------------------
+  const shipKestrel = canvasTexture(64, (ctx) => {
+    glowFill(
+      ctx,
+      [
+        [0, -22],
+        [4.5, -9],
+        [23, 12],
+        [19, 17],
+        [6.5, 8],
+        [0, 14],
+        [-6.5, 8],
+        [-19, 17],
+        [-23, 12],
+        [-4.5, -9],
+      ],
+      10,
+      1,
+      2,
+    );
+    carveStroke(ctx, [[0, -12], [0, 2]], 2.2, 0.55);
+    carveStroke(ctx, [[12, 8], [17, 13]], 2, 0.7);
+    carveStroke(ctx, [[-12, 8], [-17, 13]], 2, 0.7);
+    brightDot(ctx, 0, 4, 2.2, 7);
+  });
+
+  const shipBastion = canvasTexture(64, (ctx) => {
+    glowFill(
+      ctx,
+      [
+        [0, -21],
+        [15, -13],
+        [19, 5],
+        [11, 17],
+        [-11, 17],
+        [-19, 5],
+        [-15, -13],
+      ],
+      11,
+      1,
+      2,
+    );
+    carveStroke(ctx, [[0, -13], [8, -8], [10, 4], [5, 10], [-5, 10], [-10, 4], [-8, -8]], 2.4, 0.7);
+    carveCircle(ctx, 0, -2, 3.2, 0.75);
+    brightDot(ctx, 0, 6, 2.4, 7);
+  });
+
+  const shipSpecter = canvasTexture(64, (ctx) => {
+    glowFill(
+      ctx,
+      [
+        [0, -22],
+        [9, -10],
+        [15, 8],
+        [9, 14],
+        [4.5, 6],
+        [0, 13],
+        [-4.5, 6],
+        [-9, 14],
+        [-15, 8],
+        [-9, -10],
+      ],
+      10,
+      1,
+      2,
+    );
+    carveCircle(ctx, 0, -3, 8.5, 0.82);
+    carveStroke(ctx, [[0, -22], [0, -12]], 2.2, 0.7);
+    brightDot(ctx, 0, 6, 2, 7);
+  });
+
+  const shipHive = canvasTexture(64, (ctx) => {
+    glowFill(
+      ctx,
+      [
+        [-4, -19],
+        [-14, -6],
+        [-14, 10],
+        [-7, 16],
+        [-3, 8],
+      ],
+      9,
+      1,
+      2,
+    );
+    glowFill(
+      ctx,
+      [
+        [4, -19],
+        [14, -6],
+        [14, 10],
+        [7, 16],
+        [3, 8],
+      ],
+      9,
+      1,
+      2,
+    );
+    glowFill(
+      ctx,
+      [
+        [0, -8],
+        [4.5, 0],
+        [0, 9],
+        [-4.5, 0],
+      ],
+      6,
+      1,
+      2,
+    );
+    brightDot(ctx, 0, 0, 2, 7);
+    brightDot(ctx, -10, 4, 1.6, 5);
+    brightDot(ctx, 10, 4, 1.6, 5);
+  });
+
+  const shipEclipse = canvasTexture(64, (ctx) => {
+    glowFill(ctx, ngon(18, 19), 9, 1, 2);
+    carveCircle(ctx, 0, 0, 11.5, 1);
+    glowFill(
+      ctx,
+      [
+        [0, -23],
+        [5.5, -15],
+        [-5.5, -15],
+      ],
+      6,
+      1,
+      2,
+    );
+    glowFill(
+      ctx,
+      [
+        [0, 10],
+        [4.5, 18],
+        [-4.5, 18],
+      ],
+      6,
+      0.9,
+      2,
+    );
+    brightDot(ctx, 0, -14, 1.8, 6);
+    brightDot(ctx, 0, 0, 2.2, 6);
+  });
+
+  // --- New hostile silhouettes ------------------------------------------------
+  const raider = canvasTexture(64, (ctx) => {
+    glowFill(
+      ctx,
+      [
+        [0, -21],
+        [15, 14],
+        [0, 7],
+        [-15, 14],
+      ],
+      10,
+      1,
+      2,
+    );
+    carveStroke(ctx, [[-9, 4], [9, 4]], 2.4, 0.85);
+    carveStroke(ctx, [[-6, 10], [6, 10]], 2.2, 0.85);
+    brightDot(ctx, 0, -5, 2.4, 6);
+  });
+
+  const mirror = canvasTexture(72, (ctx) => {
+    glowFill(
+      ctx,
+      [
+        [0, -17],
+        [16, 0],
+        [0, 17],
+        [-16, 0],
+      ],
+      11,
+      1,
+      2,
+    );
+    carveStroke(
+      ctx,
+      [
+        [0, -10],
+        [10, 0],
+        [0, 10],
+        [-10, 0],
+      ],
+      2.6,
+      0.72,
+    );
+    // Front shield arc (the diamond faces "up").
+    ctx.save();
+    ctx.strokeStyle = '#ffffff';
+    ctx.shadowColor = '#ffffff';
+    ctx.shadowBlur = 8;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 25, -Math.PI * 0.74, -Math.PI * 0.26);
+    ctx.stroke();
+    ctx.restore();
+    brightDot(ctx, 0, 0, 3, 7);
+  });
+
+  const leech = canvasTexture(64, (ctx) => {
+    glowFill(
+      ctx,
+      [
+        [0, -17],
+        [10, -5],
+        [11, 9],
+        [0, 17],
+        [-11, 9],
+        [-10, -5],
+      ],
+      10,
+      1,
+      2,
+    );
+    carveCircle(ctx, 0, 2, 5.2, 0.8);
+    carveStroke(ctx, [[0, -17], [0, -9]], 2.2, 0.6);
+    brightDot(ctx, 0, 2, 2.4, 6);
+  });
+
+  const echo = canvasTexture(64, (ctx) => {
+    // Hollow decoy: outline only, dashed, no solid core.
+    const pts = ngon(6, 16, Math.PI / 6);
+    polyPath(ctx, pts);
+    ctx.save();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.shadowColor = '#ffffff';
+    ctx.shadowBlur = 5;
+    ctx.setLineDash([5, 4]);
+    ctx.stroke();
+    ctx.restore();
+    polyPath(ctx, ngon(6, 7, Math.PI / 6));
+    ctx.save();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([3, 4]);
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  const dummy = canvasTexture(160, (ctx) => {
+    glowFill(ctx, ngon(6, 44, Math.PI / 6), 12, 1, 2);
+    carveStroke(ctx, ngon(6, 32, Math.PI / 6), 3.4, 0.8);
+    carveCircle(ctx, 0, 0, 24, 0.85);
+    carveStroke(ctx, [[0, -34], [0, 34]], 2, 0.5);
+    carveStroke(ctx, [[-34, 0], [34, 0]], 2, 0.5);
+    brightDot(ctx, 0, 0, 5, 8);
+  });
+
+  // --- Bosses -----------------------------------------------------------------
+  const prism = canvasTexture(200, (ctx) => {
+    glowFill(
+      ctx,
+      [
+        [0, -76],
+        [34, -18],
+        [21, 12],
+        [0, 74],
+        [-21, 12],
+        [-34, -18],
+      ],
+      16,
+      1,
+      3,
+    );
+    carveStroke(ctx, [[0, -60], [0, 58]], 3.6, 0.7);
+    carveStroke(ctx, [[0, -20], [24, -12]], 2.8, 0.6);
+    carveStroke(ctx, [[0, -20], [-24, -12]], 2.8, 0.6);
+    carveCircle(ctx, 0, -20, 13, 0.85);
+    brightDot(ctx, 0, -20, 8, 12);
+  });
+
+  const crucible = canvasTexture(220, (ctx) => {
+    glowFill(ctx, ngon(8, 80, Math.PI / 8), 16, 1, 3);
+    carveCircle(ctx, 0, 0, 52, 1);
+    // Re-fill the core and vent notches.
+    glowFill(ctx, ngon(6, 26, 0), 8, 1, 2);
+    carveStroke(ctx, ngon(6, 15, 0), 2.6, 0.7);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 - Math.PI / 2;
+      glowFill(ctx, ngon(6, 8, a), 5, 1, 2);
+      carveCircle(ctx, Math.cos(a) * 64, Math.sin(a) * 64, 5, 0.9);
+    }
+    brightDot(ctx, 0, 0, 9, 10);
+  });
+
+  const binary = canvasTexture(128, (ctx) => {
+    glowFill(
+      ctx,
+      [
+        [0, -38],
+        [25, 20],
+        [0, 8],
+        [-25, 20],
+      ],
+      14,
+      1,
+      3,
+    );
+    carveStroke(ctx, [[0, -24], [0, 4]], 3.2, 0.65);
+    carveCircle(ctx, 0, -6, 8, 0.85);
+    brightDot(ctx, 0, 2, 5, 9);
+  });
+
+  const choir = canvasTexture(240, (ctx) => {
+    // Ring body
+    glowFill(ctx, ngon(18, 80), 16, 1, 3);
+    carveCircle(ctx, 0, 0, 54, 1);
+    // Crown spikes
+    glowFill(ctx, [[-66, 6], [-74, -44], [-38, -26], [-36, 10]], 10, 1, 2);
+    glowFill(ctx, [[66, 6], [74, -44], [38, -26], [36, 10]], 10, 1, 2);
+    glowFill(ctx, [[-22, -30], [0, -78], [22, -30]], 10, 1, 2);
+    carveStroke(ctx, [[0, -20], [0, 20]], 2.6, 0.5);
+    brightDot(ctx, 0, 0, 12, 14);
+    brightDot(ctx, -72, -42, 5, 8);
+    brightDot(ctx, 72, -42, 5, 8);
+    brightDot(ctx, 0, -76, 6, 9);
+  });
+
+  // Hexagonal core pickup (tinted by the active ship's emblem colour at runtime)
+  const core = canvasTexture(64, (ctx) => {
+    glowFill(ctx, ngon(6, 17, Math.PI / 6), 9, 1, 2);
+    carveStroke(ctx, ngon(6, 11, Math.PI / 6), 2.6, 0.9);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      brightDot(ctx, Math.cos(a) * 17, Math.sin(a) * 17, 1.8, 5);
+    }
+    brightDot(ctx, 0, 0, 3.4, 7);
+  });
+
   // Grunt (pink hexagon)
   const grunt = canvasTexture(72, (ctx) => {
     glowFill(ctx, ngon(6, 15, Math.PI / 6), 11, 1, 2);
@@ -425,6 +769,88 @@ export function createTextures(): GameTextures {
     ctx.fill();
   });
 
+  // Faint holographic planet with orbital rings.
+  const planet = (() => {
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    const cx = size / 2;
+    const cy = size / 2;
+    const r = size * 0.215;
+
+    const halo = ctx.createRadialGradient(cx, cy, r * 0.85, cx, cy, r * 1.7);
+    halo.addColorStop(0, 'rgba(255,255,255,0.22)');
+    halo.addColorStop(0.45, 'rgba(255,255,255,0.07)');
+    halo.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 1.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+    const body = ctx.createRadialGradient(cx - r * 0.42, cy - r * 0.5, r * 0.08, cx, cy, r * 1.2);
+    body.addColorStop(0, 'rgba(255,255,255,0.24)');
+    body.addColorStop(0.45, 'rgba(255,255,255,0.09)');
+    body.addColorStop(1, 'rgba(255,255,255,0.012)');
+    ctx.fillStyle = body;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+    for (let i = 0; i < 8; i++) {
+      const y = cy + (i - 3.5) * r * 0.23;
+      const bend = (i % 2 === 0 ? 1 : -1) * r * 0.12;
+      ctx.strokeStyle = `rgba(255,255,255,${(0.045 + (i % 3) * 0.018).toFixed(3)})`;
+      ctx.lineWidth = r * (0.035 + (i % 2) * 0.02);
+      ctx.beginPath();
+      ctx.moveTo(cx - r, y);
+      ctx.quadraticCurveTo(cx, y + bend, cx + r, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.34)';
+    ctx.shadowColor = 'rgba(255,255,255,0.9)';
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.86)';
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 1.5, -2.55, -0.55);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.38);
+    ctx.strokeStyle = 'rgba(255,255,255,0.34)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.72, r * 0.42, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.45, r * 0.32, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    for (let i = 0; i < 5; i++) {
+      const a = 0.35 + i * 1.12;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * r * 1.72, Math.sin(a) * r * 0.42, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    return Texture.from(canvas);
+  })();
+
   // Screen vignette
   const vignette = (() => {
     const size = 512;
@@ -455,14 +881,33 @@ export function createTextures(): GameTextures {
     orb,
     bullet,
     ship,
+    ships: {
+      vanguard: ship,
+      kestrel: shipKestrel,
+      bastion: shipBastion,
+      specter: shipSpecter,
+      hive: shipHive,
+      eclipse: shipEclipse,
+    },
     grunt,
     darter,
     shooter,
     tank,
     boss,
+    raider,
+    mirror,
+    leech,
+    echo,
+    dummy,
+    prism,
+    crucible,
+    binary,
+    choir,
+    core,
     shard,
     health,
     grid,
     vignette,
+    planet,
   };
 }
