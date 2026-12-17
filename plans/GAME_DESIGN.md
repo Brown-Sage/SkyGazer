@@ -34,11 +34,11 @@ Home navigation changes the context card on focus, never starts a run on hover. 
 
 - **Career → sector map → mission brief → Launch.** Brief shows primary objective, both optional medals, threats, payout, equipped ship and refit shortcut. Continue selects the first incomplete mission. A completed mission stays replayable. Show locked stations and exactly how to reach them.
 - **Freestyle → sandbox setup → Fly.** Presets first, detailed switches second. Remember the last setup separately from Career.
-- **Endless → Classic or Evolved → Fly.** Show which rules and record apply before launch.
-- **Challenges → Boss Rush or Daily Signal.** Explain locks, fixed gear and reward eligibility before launch.
+- **Endless → Classic or Evolved.** Play Classic immediately or choose an owned ship for Evolved. Expand Flight rules for the scoring and credit conditions.
+- **Challenges → Daily Signal or Boss Rush.** The countdown resets at midnight UTC. Show today's reward, boss lineup, personal bests and Career unlock requirement.
 - **Hangar → Fleet / Refit / Paint / Test Flight.** Show all six silhouettes, including locked ships. Compare speed, hull, dash and actual fire pattern, not an opaque power rating. Show a short looping demonstration of the selected ability and its button. Test Flight borrows the previewed ship and returns here without changing the equipped ship.
-- **Flight Log → records / mission medals / enemy archive / last 20 results.** Record score, ship, mode, objective, time and cause of failure. First encounters reveal a diagram and one counterplay tip. No daily streak pressure.
-- **Settings → bindings, audio mix, display, accessibility, local data.** Export/import profile, reset with explicit confirmation. Available from pause too, except profile operations.
+- **Flight Log → Overview / Records / Medals / Archive / History.** See personal bests and recent flights, compare ships, check medals by sector, discover enemy portraits and tactics, or review the last 20 results.
+- **Settings → Audio / Controls / Gameplay / Display / Accessibility / Profile & Data.** Export, import, reset and developer tools are available outside flights only. Open Developer tools under Profile & Data for temporary testing unlocks.
 
 ### A first session to design around
 
@@ -73,7 +73,7 @@ Preset buttons: **Target Range** (stationary damage dummy, incoming damage off, 
 | Recycler | Every 12th shard repairs 1 hull | 1 |
 | Capacitor | +10% shard charge | 2 |
 | Hot Start | +1 s signature core duration | 2 |
-| Split Echo | Every fifth primary volley fires one additional half-strength center shot | 1 |
+| Split Echo | Every fifth primary volley fires one extra half-strength shot. Eclipse duplicates the current orb size at half damage and 70% splash radius, without adding Resonance or Chain Reaction | 1 |
 | Dead Calm | +0.5 s combo grace | 2 |
 | Flywheel | −8% skill cooldown | 2 |
 | Reinforced Frame | +1 maximum and current hull | 2 |
@@ -151,12 +151,12 @@ All hulls use the same visible collision core and base hit recovery. Larger wing
 
 | Ship · silhouette | Hull / speed / dash CD | Primary and passive | Q skill | Signature core (8 s base) | E ultimate |
 | --- | --- | --- | --- | --- | --- |
-| **Vanguard** · cyan delta, all-rounder | 5 / 430 / 1.05 s | **Pulse:** existing rapid single shot. **Salvager:** +35% shard attraction radius. | **Repulsor · 7 s:** push nearby threats away and clear bullets within 125 units. | **Overdrive:** +40% fire rate. | **Nova Blast:** existing 390-radius blast, 16 damage, local projectile clear and brief protection. |
-| **Kestrel** · lime swept wings, interceptor | 4 / 520 / 0.8 s | **Needles:** pairs of narrow, fast shots. **Slipstream:** moving above 75% cruise speed tightens spread and adds 15% fire rate. | **Afterimage · 6 s:** leave a decoy for 2.5 s that draws normal attackers, then bursts. | **Jetstream:** each dash leaves a damaging ribbon for 2 s. | **Skywrite:** trace three parallel attack lanes along aim, then sweep through them with invulnerable echoes. Pilot stays in control at the cast point. |
-| **Bastion** · amber broad hexagon, defender | 7 / 340 / 1.35 s | **Flak:** short five-pellet fan. **Plating:** after 15 s without hull damage, block one hit; recharge starts after block. | **Bulwark · 9 s:** project a forward bullet barrier for 3 s; turn with aim. | **Siege:** add a long-range center slug to each volley. | **Citadel:** create a stationary safe dome for 6 s. Stop hostile bullets at the rim and pulse damage outward once per second. Contact and raiders still matter. |
-| **Specter** · violet crescent, precision | 4 / 460 / 1.0 s | **Lance:** automatic piercing line every 0.45 s. **Ambush:** first shot after dash deals +50%. | **Phase Veil · 8 s:** untargetable for 2 s or until firing; existing bullets still dangerous. Suppress held fire until release or expiry. | **Refraction:** each lance repeats at half strength after 0.2 s. | **Zero Line:** a wide piercing beam follows aim for 3 s at limited turn speed. Move freely; primary pauses. |
-| **Hive** · mint split hull with satellites, engineer | 5 / 385 / 1.15 s | **Beacon:** light marking rounds. **Wingmates:** two drones focus the last enemy hit for 2 s, otherwise the nearest target. | **Anchor · 7 s:** send drones to the cursor for 4 s, increasing their range and rate, then recall automatically. | **Replication:** two temporary drones join the formation. | **Cloudburst:** six assault drones orbit the pilot for 6 s and spread attacks across nearby enemies, converging on a lone boss. |
-| **Eclipse** · magenta hollow ring, controller | 5 / 405 / 1.1 s | **Flux:** slow orbs burst on impact. **Resonance:** every third direct hit on one target creates a small splash. | **Gravity Knot · 8 s:** pull enemies toward the cursor for 2 s. | **Chain Reaction:** splash reaches one extra nearby target, never recursively. | **Singularity:** pull mobs and consume bullets in a marked area for 3 s, then detonate. Bosses take sustained damage plus the detonation. |
+| **Vanguard** · cyan delta, all-rounder | 5 / 430 / 1.05 s | **Pulse:** 1-damage single shot every 0.105 s (7 ticks / 117 ms actual at 60 Hz). **Salvager:** +35% shard attraction radius. | **Starbreaker · 6 s:** 6 damage within 175 and clears shots within 195; at 0.15 s the shell fractures into 8 seeking shards (3 damage each, distinct targets first, second shard allowed, max 12 total to one enemy, 480 search range). Unused shards burn out. | **Overdrive:** +40% fire rate for 8 s. | **Nova Blast:** 390-radius blast, 16 damage, clears hostile projectiles, brief protection. |
+| **Kestrel** · lime swept wings, interceptor | 4 / 520 / 0.8 s | **Needles:** twin shots with a third at full speed. **Slipstream:** moving above 75% cruise speed tightens spread and adds 15% fire rate. | **Flashwire · 5 s:** taunting decoy ignition deals 4 within 95; for 1.5 s a moving wire links decoy to ship, dealing 5 once to touched enemies and leaving sparks. Snap: sparked survivors take 3, decoy bursts 7 within 175 and clears shots there; a target in both takes only the larger hit. | **Jetstream:** each dash leaves a damaging ribbon for 2 s. | **Skywrite:** trace three parallel attack lanes along aim, then sweep through them with invulnerable echoes. Pilot stays in control at the cast point. |
+| **Bastion** · amber broad hexagon, defender | 7 / 340 / 1.35 s | **Flak:** five-pellet fan with an explosive center. Breach adds two outer pellets at 0.8× pellet damage. **Plating:** after 15 s without hull damage, block one hit; recharge starts after block. | **Siege Ram · 7 s:** opening forward slam deals 4 and raises a 3 s directional shield (5 s Fortress). Blocked shots light up to 4 plates. A fresh Q press after 0.25 s or expiry launches the wall 650 units in 0.5 s for 8 + 1 per lit plate, once per enemy, clearing shots; Breach narrows shield and wall proportionally. | **Siege:** add a long-range 2.4-damage piercing center slug to each volley for 8 s. | **Citadel:** create a stationary safe dome for 6 s. Stop hostile bullets at the rim and pulse damage outward once per second. Contact and raiders still matter. |
+| **Specter** · violet crescent, precision | 4 / 460 / 1.0 s | **Lance:** piercing line shot every 0.24 s (15 ticks / 250 ms actual) for 3.4 damage with 9 collision radius; stock pierces 3 extra targets and one-shots a Shooter. Prism deals −15% damage and forks after first hit; Needle deals +30% damage and pierces only 1 extra target. **Ambush:** first shot after dash deals +50%. | **Deathmark · 6.5 s:** mark the valid hostile nearest the cursor within 120 (boss parts favored), dealing 4 immediately, severing tethers and phasing out of enemy targeting for up to 1.2 s while primary fire continues. First direct primary hit or expiry deals 8 more and releases two 360-unit crossing cuts for 5 to other enemies (once each). No target spends no cooldown. | **Refraction:** each lance repeats at half strength after 0.2 s for 8 s. | **Zero Line:** a wide piercing beam follows aim for 3 s at limited turn speed. Move freely; primary pauses. |
+| **Hive** · mint split hull with satellites, engineer | 5 / 385 / 1.15 s | **Beacon:** 0.78-damage marking rounds every 0.105 s (7 ticks / 117 ms actual). **Wingmates:** two stock drones focus the last enemy hit for 2 s, otherwise the nearest target; idle target search retries every 40 ms. | **Arc Foundry · 6 s:** deploy a 145-radius pylon triangle around the cursor, shifted inside arena edges, dealing 5 once inside. For 4 s (6 s Command) wingmates defend it and each second up to five inside enemies take 2 (marked target first, unique hits); the final pulse replaces the ordinary pulse with 6 across the triangle, then recalls wingmates. Escort/Replication add drones only. | **Replication:** two temporary drones join the formation for 8 s. | **Cloudburst:** six assault drones orbit the pilot for 6 s and spread attacks across nearby enemies, converging on a lone boss. |
+| **Eclipse** · magenta hollow ring, controller | 5 / 405 / 1.1 s | **Flux:** one aimed orb per volley on a 0.162 s setting (10 ticks / 167 ms actual): Heavy 3 damage, 1.7 splash / 90 radius, collision 9 → Light 1 damage, 0.5 splash / 55 radius, collision 6 → Light, repeating. Both sizes travel 980 u/s for 1.21 s. Collapse makes heavy 2.3 / 60 and light 0.7 / 37. **Resonance:** every third direct main-orb hit adds 1.5 direct damage and 0.9 splash in 58 units. **Split Echo:** every fifth main shot duplicates the current orb size at half damage and 70% splash radius; it does not advance the rhythm or trigger fragments, Resonance or Chain Reaction. | **Binary Crush · 6.5 s:** lock aim and place two 300-long crescent fronts 240 either side of the cursor (Orbit 312, sweep 0.5 s). Fronts close over 1 s, dealing 5 once and dragging normal enemies to the seam; targets already on the seam hit immediately, bosses never move. Collision detonates the 300×100 seam strip for 8 and clears shots; max 13 total per enemy. Walls clip the path, not the seam. | **Chain Reaction:** only heavy orb impacts chain once to one extra nearby target within 140 units beyond the splash radius, for 8 s. | **Singularity:** pull mobs and consume bullets in a marked area for 3 s, then detonate. Bosses take sustained damage plus the detonation. |
 
 **Power economy:** shards give 3 charge toward 100 in the baseline. Preserve repair pickups (+1 hull, capped). At full charge keep the meter ready until cast. New modes add one unmistakable hexagonal **core** pickup, rendered with the equipped ship's emblem. A core activates that ship's effect immediately; repeats refresh duration, never multiply it. First core by 30 s in ordinary play, then approximately every 40 s of combat; scripted drops override cadence. Show a warning 2 s before expiry. Spawn within accessible bounds, last 12 s, never inside active hazards. No core gives permanent currency. An ULT cannot charge itself from enemies it kills; other kills still drop shards. Never consume a skill or ULT on an invalid target or while paused. Clamp cursor targets to valid arena space.
 
@@ -166,7 +166,15 @@ All hulls use the same visible collision core and base hit recovery. Larger wing
 
 ### Unlock route
 
-Vanguard is free. Award one permanent **ship choice** on clearing 1–03, 1–04, 2–04, 3–04 and 4–04. Each unlocks any one remaining hull. Choices can be banked; never force an unfamiliar ship before a boss. Preview and test any ship before committing. The whole fleet is available before the last station. These five grants are unique milestones, not spendable currency for other purposes.
+Vanguard is free. Clear the listed mission to make a hull available for permanent purchase in the Hangar. A clear never spends credits or switches ships. Preview and test flights remain free. Previously owned ships and banked choices are honored; new clears do not award choices. Testing unlocks are opt-in and temporary.
+
+| Ship | Clear | Credits | Advantage |
+| --- | --- | ---: | --- |
+| Kestrel | 1-03 | 200 | Twin 0.8-damage needles, plus a 0.4 center needle at 95% speed |
+| Bastion | 1-04 | 300 | 0.85 outer pellets (0.65 s), 1.6 center (0.95 s) with 1.2 splash in 85 units |
+| Specter | 2-04 | 400 | Piercing precision and Deathmark |
+| Hive | 3-04 | 550 | Wingmates fire every ~0.34 s within 550 units; Beacon marks focus them for 2 s and shorten their interval by 20% |
+| Eclipse | 4-04 | 650 | Heavy main hits scatter six 1-damage fragments; every third main hit adds 1.5 direct damage plus nearby splash |
 
 ### Refit rules
 
@@ -186,14 +194,14 @@ At **three purchased ranks** on a ship, unlock a free, reversible **specializati
 | Kestrel | **Courier:** dash cooldown −20%, hull −1 | **Dogfighter:** tighter double volley, cruise speed −8% |
 | Bastion | **Fortress:** barrier lasts +2 s, turn speed limited while active | **Breach:** two extra pellets, narrower defensive barrier |
 | Specter | **Prism:** lance forks after first hit, primary damage −15% | **Needle:** +30% damage, pierces only one extra target |
-| Hive | **Escort:** third permanent drone, weaker marking rounds | **Command:** Anchor lasts +2 s, drones fire slower while following |
+| Hive | **Escort:** third permanent drone, weaker marking rounds | **Command:** Arc Foundry lasts +2 s, drones fire slower while following |
 | Eclipse | **Orbit:** pull radius +30%, pull duration −0.5 s | **Collapse:** stronger orb splash, smaller splash radius |
 
 Apply stock → equipped rank totals → specialization → run augments → temporary effects. Keep fractional charge and damage internally. Cap cooldown reduction at 35% and bonus fire rate at 75%; use the same resolved values in preview, HUD and combat. Removing ranks never revokes ownership or the specialization unlock. Refit is unavailable mid-flight.
 
 ### Payouts and motivation
 
-- Career: 120 Credits per first clear, **200 instead** on boss missions, 30 per new optional star, 40 per subsequent successful clear. On the first clear the base star is included in the payout. All first clears yield 2,720 Credits before feats. A fully ranked hull costs 900. First clear buys one rank; no upgrades are required to finish.
+- Career: 120 Credits per first clear, **200 instead** on boss missions, 30 per new optional star, 40 per subsequent successful clear. On the first clear the base star is included in the payout. All first clears yield 2,800 Credits before feats. A fully ranked hull costs 900. First clear buys one rank; no upgrades are required to finish.
 - Evolved: 30 Credits per completed five-wave block, maximum 180 per flight. Pay reached blocks on death. Show provisional earnings in pause. Abandon/restart forfeits them with a warning.
 - Daily: 75 Credits for the first successful completion of the pinned date. Boss Rush: exclusive paint on first full clear. Classic and Freestyle never pay. Failure in Career gives feedback and immediate retry, not a bonus for repeatedly dying.
 - Mastery is cosmetic: per ship, earn a trail after 3 different Career clears and a livery after defeating 3 different Career bosses. Station-wide paints at 20, 40 and 60 stars. Paint never changes hitboxes or hostile colors. No XP treadmill.
@@ -261,7 +269,7 @@ Use a small versioned local profile. No live combat state in the save. Continue 
 | Saved domain | Contents |
 | --- | --- |
 | Identity and settings | Schema version, callsign, controls, audio, accessibility, tutorial hints |
-| Fleet | Owned ship IDs, unspent ship choices, per-ship owned/equipped ranks, specialization, paint, selected owned ship |
+| Fleet | Owned ship IDs, legacy banked choices, per-ship owned/equipped ranks, specialization, paint, selected owned ship |
 | Career | Per-mission clear and feat flags, times/scores, granted milestone IDs, mastery evidence. Derive map access and stars from these. |
 | Economy | Integer Credits, last settled run receipt, one-time reward flags and claimed Daily dates |
 | Records | Legacy Classic best, Evolved per ship, Boss Rush splits, Daily by date/version, last 20 summaries; keep long-term reward claims independent of history pruning |
@@ -277,9 +285,9 @@ Deliver the whole design in playable increments. **First prove the same arena ca
 | --- | --- | --- |
 | 1 · Preserve | Home, working Quick Classic, pause/results/retry/Home, versioned profile and migrated best | Original handling, both Nova keys, combo, wave 5 Warden and best survive. No duplicate ticker, input or audio after retries. |
 | 2 · Prove the fleet | Hangar, Vanguard and Kestrel, Target Range, Q/core/E and resolved ship HUD | Switch from loan Kestrel to Classic: original stats, art, controls and record policy restored. No leaked bullets or effects. |
-| 3 · Complete a station | Career map, first four missions, Guard/Link/Sweep/Duel, results, refits and ship-choice grants. Include Bastion for a defensive alternative. | A fresh pilot can clear the station stock, buy an upgrade, unlock a ship, reload and replay without duplicate grants. |
+| 3 · Complete a station | Career map, first four missions, Guard/Link/Sweep/Duel, results, refits and ship purchases. Include Bastion for a defensive alternative. | A fresh pilot can clear the station stock, buy an upgrade, unlock a ship, reload and replay without duplicate grants. |
 | 4 · Finish the fleet and sandbox | Specter, Hive, Eclipse, full specializations and all Freestyle presets/options | All six play differently. Check drone recycling, held fire under Veil, refresh vs stacking, instant cooldowns, infinite ULT and exit isolation. |
-| 5 · Finish Career | Remaining sectors, Hold/Hunt, hazards, bosses, paints, mastery, archive and ending | Every primary and optional feat attainable. Verify the 60-star route, postgame replay, last ship choice and no mandatory purchase. |
+| 5 · Finish Career | Remaining sectors, Hold/Hunt, hazards, bosses, paints, mastery, archive and ending | Every primary and optional feat attainable. Verify the 60-star route, postgame replay, final ship offer and no mandatory purchase. |
 | 6 · Replay modes | Evolved drafts, Boss Rush and Daily Signal | Draft/boss overlap, death payouts, midnight retry, same-seed setup, five boss splits and separate record tables behave as specified. |
 | 7 · Release pass | Full options, binding help, reduced FX, save recovery, responsive menus, sound mix and performance tuning | Complete keyboard navigation, resize/blur during every overlay, corrupt/full storage, repeated retries and maximum-density swarm on target hardware. |
 
