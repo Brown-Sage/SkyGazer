@@ -140,10 +140,19 @@ export class App {
     this.input.mouse.x = window.innerWidth / 2;
     this.input.mouse.y = window.innerHeight * 0.28;
 
+    this.pixi.canvas.draggable = false;
+    this.pixi.canvas.setAttribute('draggable', 'false');
+    this.pixi.canvas.style.setProperty('user-select', 'none');
+    this.pixi.canvas.style.setProperty('-webkit-user-select', 'none');
+    this.pixi.canvas.style.setProperty('-webkit-user-drag', 'none');
+    this.pixi.canvas.style.setProperty('touch-action', 'none');
+
     window.addEventListener('resize', this.onResize);
     window.addEventListener('keydown', this.onKeyDown);
     document.addEventListener('visibilitychange', this.onVisibility);
     window.addEventListener('blur', this.onBlur);
+    window.addEventListener('dragstart', this.onDragStart, true);
+    document.addEventListener('selectstart', this.onSelectStart, true);
     const gesture = (): void => this.onGesture();
     window.addEventListener('pointerdown', gesture, { passive: true });
     window.addEventListener('keydown', gesture, { passive: true });
@@ -943,6 +952,21 @@ export class App {
         this.moveFocus(e.code);
       }
     }
+  };
+
+  private isEditableTarget(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null;
+    return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+  }
+
+  private onDragStart = (e: DragEvent): void => {
+    if (this.isEditableTarget(e.target)) return;
+    e.preventDefault();
+  };
+
+  private onSelectStart = (e: Event): void => {
+    if (this.isEditableTarget(e.target)) return;
+    e.preventDefault();
   };
 
   private onVisibility = (): void => {

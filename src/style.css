@@ -42,6 +42,10 @@ body {
 
 #app canvas {
   display: block;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  touch-action: none;
 }
 
 body.playing #app canvas {
