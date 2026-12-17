@@ -195,6 +195,9 @@ export interface HudView {
   skillCooldown: number;
   skillRatio: number;
   skillReady: boolean;
+  skillActive: boolean;
+  skillActiveRemaining: number;
+  skillRelease: boolean;
   ultimateReady: boolean;
   coreActive: boolean;
   coreTimer: number;
@@ -363,6 +366,7 @@ interface EnemyRec {
 
 interface PartRec {
   active: boolean;
+  uid: number;
   type: 'mirror' | 'vent' | 'emitter';
   owner: BossId;
   x: number;
@@ -491,6 +495,67 @@ interface DelayedShot {
   source: DmgSource;
 }
 
+type SkillKind = 'starbreaker' | 'flashwire' | 'siegeram' | 'deathmark' | 'arcfoundry' | 'binarycrush';
+type SkillCastPhase = 'delay' | 'active' | 'releasing';
+
+interface SkillCastState {
+  id: number;
+  owner: ShipId;
+  kind: SkillKind;
+  phase: SkillCastPhase;
+  elapsed: number;
+  duration: number;
+  hitUids: Set<number>;
+  hitParts: Set<number>;
+  x: number;
+  y: number;
+  ex: number;
+  ey: number;
+  angle: number;
+  tick: number;
+  value: number;
+  value2: number;
+  targetEnemy: EnemyRec | null;
+  targetPart: PartRec | null;
+  targetUid: number;
+  targetPartUid: number;
+  lastX: number;
+  lastY: number;
+}
+
+interface SkillShard {
+  active: boolean;
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  angle: number;
+  speed: number;
+  life: number;
+  trailTimer: number;
+  targetEnemy: EnemyRec | null;
+  targetPart: PartRec | null;
+  targetUid: number;
+  targetPartUid: number;
+}
+
+type SkillVisualKind = 'slash' | 'xcut' | 'arc' | 'diamond' | 'triCollapse';
+
+interface SkillVisual {
+  kind: SkillVisualKind;
+  x: number;
+  y: number;
+  x2: number;
+  y2: number;
+  x3: number;
+  y3: number;
+  angle: number;
+  life: number;
+  maxLife: number;
+  color: number;
+  width: number;
+}
+
 // ---------------------------------------------------------------------------
 // Run controller / engine
 // ---------------------------------------------------------------------------
@@ -503,6 +568,7 @@ export class Run {
   private readonly fx: FX;
   readonly world = new Container();
   private readonly groundG = new Graphics();
+  private readonly skillDecoG = new Graphics();
   private readonly pickupLayer = new Container();
   private readonly hazardLayer = new Container();
   private readonly enemyLayer = new Container();
@@ -649,6 +715,15 @@ export class Run {
   private novaReadyNotified = false;
   private chargeReadyNotified = false;
   private skillReadyNotified = true;
+  private skillCast: SkillCastState | null = null;
+  private skillCastSeq = 0;
+  private skillMissTimer = 0;
+  private skillMissX = 0;
+  private skillMissY = 0;
+  private skillShards: SkillShard[] = [];
+  private skillVisuals: SkillVisual[] = [];
+  private siegePlates = 0;
+  private starBudget = new Map<number, number>();
 
   // run aggregates
   private score = 0;
@@ -849,6 +924,7 @@ export class Run {
     this.fx = new FX(textures.particle, textures.ring, this.ringLayer);
     this.world.addChild(
       this.groundG,
+      this.skillDecoG,
       this.pickupLayer,
       this.hazardLayer,
       this.enemyLayer,
@@ -908,6 +984,9 @@ export class Run {
       skillCooldown: 0,
       skillRatio: 1,
       skillReady: true,
+      skillActive: false,
+      skillActiveRemaining: 0,
+      skillRelease: false,
       ultimateReady: false,
       coreActive: false,
       coreTimer: 0,
@@ -951,7 +1030,7 @@ export class Run {
     this.dashTimer = 0;
     this.dashBuffer = 0;
     this.dashHitUids.clear();
-    this.veilBurstPending = false;
+    this.clearSkillState();
     this.dashDirX = 1;
     this.dashDirY = 0;
     this.fireArmed = true;
@@ -1459,9 +1538,10 @@ export class Run {
       sprite.anchor.set(0.5);
       sprite.visible = false;
       this.hazardLayer.addChild(sprite);
-      p = { active: false, type, owner, x: 0, y: 0, r: 0, hp: 1, maxHp: 1, flash: 0, t: 0, angle: 0, sprite };
+      p = { active: false, uid: 0, type, owner, x: 0, y: 0, r: 0, hp: 1, maxHp: 1, flash: 0, t: 0, angle: 0, sprite };
     }
     p.active = true;
+    p.uid = this.nextUid++;
     p.type = type;
     p.owner = owner;
     p.x = x;
@@ -1529,17 +1609,12 @@ export class Run {
     this.skySweeps.length = 0;
     this.delayedShots.length = 0;
     for (const d of this.drones) d.active = false;
-    this.decoy.active = false;
-    this.decoySprite.visible = false;
     this.skyActive = false;
     this.cloudburstTimer = 0;
     this.domeActive = false;
     this.zeroActive = false;
     this.singActive = false;
-    this.veilTimer = 0;
-    this.barrierTimer = 0;
-    this.knotTimer = 0;
-    this.anchorTimer = 0;
+    this.clearSkillState();
     this.twinKillGap = null;
     this.firstTwinDeathTime = null;
     this.bossFightLive = false;
@@ -1966,29 +2041,25 @@ export class Run {
 
     if (this.tutorial && moveLen > 0.1) this.tutMoved += Math.hypot(this.pvx, this.pvy) * dt;
 
-    // Veil handling: suppress held fire until release or expiry.
-    if (this.veilTimer > 0) {
-      if (!input.fireDown) this.veilArmed = true;
-      if (this.veilArmed && input.fireDown) {
-        this.veilTimer = 0;
-        this.triggerVeilBurst();
-      }
-    }
-
-    // Firing
+    // Firing: Deathmark and all Q casts leave primary fire fully active.
     let firing = input.fireDown;
     if (this.options.fireToggle && this.fireToggle) firing = true;
-    if (this.veilTimer > 0 && !this.veilArmed) firing = false;
     if (this.zeroActive) firing = false;
 
     if (firing && this.fireCooldown <= 0) {
       this.firePrimary();
     }
 
-    // Skill
+    // Skill: only a fresh press may cast or release Siege Ram; active casts never restart.
     if (!this.classic && input.skillPressed) {
-      if (this.skillCooldown <= 0) this.castSkill();
-      else this.audio.deny();
+      const cast = this.skillCast;
+      if (cast && cast.kind === 'siegeram' && cast.phase === 'active' && cast.elapsed >= 0.25) {
+        this.releaseSiegeWall();
+      } else if (!this.skillIsActive() && this.skillCooldown <= 0) {
+        this.castSkill();
+      } else if (!this.skillIsActive()) {
+        this.audio.deny();
+      }
     }
     // Ultimate
     const ultPressed = input.ultPressed || (this.classic && input.secondaryUltPressed);
@@ -2463,51 +2534,532 @@ export class Run {
     }
   }
 
-  private skillDetonate(
+  private pointInTriangle(
+    px: number,
+    py: number,
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+    cx: number,
+    cy: number,
+  ): boolean {
+    const d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by);
+    const d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy);
+    const d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay);
+    const hasNeg = d1 < 0 || d2 < 0 || d3 < 0;
+    const hasPos = d1 > 0 || d2 > 0 || d3 > 0;
+    return !(hasNeg && hasPos);
+  }
+
+  private clipSegmentToRect(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+  ): [number, number, number, number] | null {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    let t0 = 0;
+    let t1 = 1;
+    const p = [-dx, dx, -dy, dy];
+    const q = [x1 - minX, maxX - x1, y1 - minY, maxY - y1];
+    for (let i = 0; i < 4; i++) {
+      if (p[i] === 0) {
+        if (q[i] < 0) return null;
+      } else {
+        const r = q[i] / p[i];
+        if (p[i] < 0) {
+          if (r > t1) return null;
+          if (r > t0) t0 = r;
+        } else {
+          if (r < t0) return null;
+          if (r < t1) t1 = r;
+        }
+      }
+    }
+    return [x1 + dx * t0, y1 + dy * t0, x1 + dx * t1, y1 + dy * t1];
+  }
+
+  private arcTriangleVertices(cx: number, cy: number): Array<[number, number]> {
+    const R = 145;
+    return [
+      [cx, cy - R],
+      [cx + Math.cos(Math.PI / 6) * R, cy + Math.sin(Math.PI / 6) * R],
+      [cx - Math.cos(Math.PI / 6) * R, cy + Math.sin(Math.PI / 6) * R],
+    ];
+  }
+
+  private addSkillVisual(
+    kind: SkillVisualKind,
     x: number,
     y: number,
-    radius: number,
-    dmg: number,
-    color: number,
-    shakeAmt = 10,
-    bulletRadius = 0,
-    doFlash = true,
+    x2 = 0,
+    y2 = 0,
+    x3 = 0,
+    y3 = 0,
+    angle = 0,
+    life = 0.2,
+    color = 0xffffff,
+    width = 2,
   ): void {
-    this.fx.ring(x, y, 18, radius, color, 0.5, 0.95, 0, 2.6);
-    this.fx.ring(x, y, 10, radius * 0.72, 0xffffff, 0.4, 0.75, 0.05, 2.2);
-    this.fx.ring(x, y, 8, radius * 1.22, color, 0.38, 0.5, 0.1, 2);
-    this.fx.explosion(x, y, color, 1.3);
-    this.fx.burst(x, y, {
-      count: this.fxCount(34),
-      speedMin: 120,
-      speedMax: 640,
-      lifeMin: 0.24,
-      lifeMax: 0.62,
-      sizeMin: 4,
-      sizeMax: 14,
-      colors: [0xffffff, color, COLORS.amber],
-      drag: 2.3,
+    this.skillVisuals.push({ kind, x, y, x2, y2, x3, y3, angle, life, maxLife: life, color, width });
+    if (this.skillVisuals.length > 96) this.skillVisuals.splice(0, this.skillVisuals.length - 96);
+  }
+
+  private skillIsActive(): boolean {
+    return this.skillCast !== null;
+  }
+
+  private beginSkillCast(
+    kind: SkillKind,
+    x: number,
+    y: number,
+    angle: number,
+    duration: number,
+  ): SkillCastState {
+    this.skillCastSeq++;
+    const cast: SkillCastState = {
+      id: this.skillCastSeq,
+      owner: this.snapshot.shipId,
+      kind,
+      phase: 'active',
+      elapsed: 0,
+      duration,
+      hitUids: new Set<number>(),
+      hitParts: new Set<number>(),
+      x,
+      y,
+      ex: x,
+      ey: y,
+      angle,
+      tick: 0,
+      value: 0,
+      value2: 0,
+      targetEnemy: null,
+      targetPart: null,
+      targetUid: 0,
+      targetPartUid: 0,
+      lastX: x,
+      lastY: y,
+    };
+    this.skillCast = cast;
+    return cast;
+  }
+
+  private endSkillCast(cast?: SkillCastState): void {
+    if (cast && this.skillCast && cast.id !== this.skillCast.id) return;
+    for (const sh of this.skillShards) sh.active = false;
+    this.skillCast = null;
+  }
+
+  private clearSkillState(): void {
+    this.skillCast = null;
+    for (const sh of this.skillShards) sh.active = false;
+    this.skillVisuals.length = 0;
+    this.siegePlates = 0;
+    this.starBudget.clear();
+    this.decoy.active = false;
+    this.decoySprite.visible = false;
+    this.veilTimer = 0;
+    this.veilArmed = true;
+    this.veilBurstPending = false;
+    this.barrierTimer = 0;
+    this.anchorTimer = 0;
+    this.knotTimer = 0;
+    this.skillDecoG.clear();
+  }
+
+  private acquireSkillShard(): SkillShard {
+    let sh = this.skillShards.find((v) => !v.active);
+    if (!sh) {
+      sh = {
+        active: false,
+        x: 0,
+        y: 0,
+        tx: 0,
+        ty: 0,
+        angle: 0,
+        speed: 0,
+        life: 0,
+        trailTimer: 0,
+        targetEnemy: null,
+        targetPart: null,
+        targetUid: 0,
+        targetPartUid: 0,
+      };
+      this.skillShards.push(sh);
+    }
+    sh.active = true;
+    return sh;
+  }
+
+  // -------------------------------------------------------------------------
+  // Vanguard — Starbreaker
+  // -------------------------------------------------------------------------
+
+  private castStarbreaker(): boolean {
+    const color = COLORS.cyan;
+    const cx = this.px;
+    const cy = this.py;
+    const R = 175;
+    const cast = this.beginSkillCast('starbreaker', cx, cy, this.aim, 1.15);
+    cast.phase = 'delay';
+    cast.tick = 0.15;
+    this.starBudget.clear();
+
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (!e.active) continue;
+      const dx = e.x - cx;
+      const dy = e.y - cy;
+      if (Math.hypot(dx, dy) > R + e.r) continue;
+      this.starBudget.set(e.uid, (this.starBudget.get(e.uid) ?? 0) + 6);
+      this.damageEnemy(e, 6, dx, dy, { source: 'skill' }, false);
+    }
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const p = this.parts[i];
+      if (!p.active) continue;
+      const dx = p.x - cx;
+      const dy = p.y - cy;
+      if (Math.hypot(dx, dy) <= R + p.r) this.damagePart(p, 6, { source: 'skill' });
+    }
+    for (const e of this.enemies) {
+      if (!e.active || e.isBoss || e.kind === 'dummy' || e.kind === 'echo') continue;
+      const dx = e.x - cx;
+      const dy = e.y - cy;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d > R + e.r) continue;
+      e.vx += (dx / d) * 640;
+      e.vy += (dy / d) * 640;
+      e.x += (dx / d) * 24;
+      e.y += (dy / d) * 24;
+      e.slowT = Math.max(e.slowT, 0.45);
+    }
+    this.clearEnemyBulletsAround(cx, cy, 195);
+
+    this.fx.ring(cx, cy, 12, R, color, 0.3, 0.88, 0, 2.2);
+    this.fx.ring(cx, cy, 8, 118, 0xffffff, 0.24, 0.6, 0.02, 2);
+    this.fx.burst(cx, cy, {
+      count: this.fxCount(22),
+      speedMin: 80,
+      speedMax: 360,
+      lifeMin: 0.12,
+      lifeMax: 0.3,
+      sizeMin: 3,
+      sizeMax: 9,
+      colors: [0xffffff, color],
+      drag: 2.6,
       endScale: 0.04,
     });
-    this.shake = Math.max(this.shake, shakeAmt);
-    if (doFlash) this.flash('nova');
-    this.areaDamage(x, y, radius, dmg, { source: 'skill' }, true);
-    if (bulletRadius > 0) this.clearEnemyBulletsAround(x, y, bulletRadius);
-    this.audio.explode(0.9);
-    this.hitstop = Math.max(this.hitstop, 0.015);
+    this.audio.skillStarbreaker();
+    return true;
   }
 
-  private triggerVeilBurst(): void {
-    if (!this.veilBurstPending) return;
-    this.veilBurstPending = false;
-    const color = this.stats.primaryColor;
-    this.skillDetonate(this.px, this.py, 160, 7, color, 9, 185, true);
-    this.fx.ring(this.px, this.py, 12, 215, COLORS.violet, 0.42, 0.65, 0.04, 2.4);
+  private launchStarbreakerShards(cast: SkillCastState): void {
+    const color = COLORS.cyan;
+    const cx = cast.x;
+    const cy = cast.y;
+    const candidates: Array<{
+      enemy: EnemyRec | null;
+      part: PartRec | null;
+      uid: number;
+      partUid: number;
+      x: number;
+      y: number;
+      dist: number;
+    }> = [];
+    for (const e of this.enemies) {
+      if (!e.active || e.kind === 'echo') continue;
+      const d = Math.hypot(e.x - cx, e.y - cy);
+      if (d <= 480) {
+        candidates.push({ enemy: e, part: null, uid: e.uid, partUid: 0, x: e.x, y: e.y, dist: d });
+      }
+    }
+    for (const p of this.parts) {
+      if (!p.active) continue;
+      const d = Math.hypot(p.x - cx, p.y - cy);
+      if (d <= 480) {
+        candidates.push({ enemy: null, part: p, uid: 0, partUid: p.uid, x: p.x, y: p.y, dist: d });
+      }
+    }
+    candidates.sort((a, b) => a.dist - b.dist);
+    const unique = candidates.slice(0, 8);
+    const picks = unique.slice();
+    for (const t of unique) {
+      if (picks.length >= 8) break;
+      picks.push(t);
+    }
+
+    for (let i = 0; i < 8; i++) {
+      const sh = this.acquireSkillShard();
+      const pick = picks[i] ?? null;
+      const baseAngle = cast.angle + (i / 8) * TAU;
+      const angle = pick ? Math.atan2(pick.y - cy, pick.x - cx) : baseAngle;
+      const speed = pick ? 940 : 560;
+      sh.x = cx + Math.cos(angle) * 18;
+      sh.y = cy + Math.sin(angle) * 18;
+      sh.tx = pick ? pick.x : sh.x + Math.cos(angle) * 120;
+      sh.ty = pick ? pick.y : sh.y + Math.sin(angle) * 120;
+      sh.angle = angle;
+      sh.speed = speed;
+      sh.life = pick ? 0.95 : 0.28;
+      sh.trailTimer = 0;
+      sh.targetEnemy = pick ? pick.enemy : null;
+      sh.targetPart = pick ? pick.part : null;
+      sh.targetUid = pick ? pick.uid : 0;
+      sh.targetPartUid = pick ? pick.partUid : 0;
+    }
+    this.fx.ring(cx, cy, 18, 178, color, 0.26, 0.9, 0, 2.4);
+    this.fx.ring(cx, cy, 10, 96, 0xffffff, 0.2, 0.65, 0.02, 2);
+    this.fx.burst(cx, cy, {
+      count: this.fxCount(24),
+      speedMin: 120,
+      speedMax: 460,
+      lifeMin: 0.15,
+      lifeMax: 0.34,
+      sizeMin: 3,
+      sizeMax: 9,
+      colors: [0xffffff, color],
+      drag: 2.2,
+      endScale: 0.04,
+    });
   }
 
-  private triggerBulwarkBlast(dmg: number): void {
-    const color = 0xffc14d;
-    const ax = this.barrierAngle;
+  private updateStarbreakerShards(dt: number): void {
+    const color = COLORS.cyan;
+    for (const sh of this.skillShards) {
+      if (!sh.active) continue;
+      sh.life -= dt;
+      if (sh.life <= 0) {
+        sh.active = false;
+        continue;
+      }
+      if (!sh.targetEnemy && !sh.targetPart) {
+        sh.x += Math.cos(sh.angle) * sh.speed * dt;
+        sh.y += Math.sin(sh.angle) * sh.speed * dt;
+        continue;
+      }
+      let tx = sh.tx;
+      let ty = sh.ty;
+      let targetActive = false;
+      let targetR = 16;
+      if (sh.targetEnemy) {
+        const e = sh.targetEnemy;
+        if (e.active && e.uid === sh.targetUid) {
+          tx = e.x;
+          ty = e.y;
+          targetR = e.r;
+          targetActive = true;
+        }
+      } else if (sh.targetPart) {
+        const p = sh.targetPart;
+        if (p.active && p.uid === sh.targetPartUid) {
+          tx = p.x;
+          ty = p.y;
+          targetR = p.r;
+          targetActive = true;
+        }
+      }
+      if (!targetActive) {
+        sh.active = false;
+        this.fx.burst(sh.x, sh.y, {
+          count: this.fxCount(4),
+          speedMin: 30,
+          speedMax: 120,
+          lifeMin: 0.08,
+          lifeMax: 0.18,
+          sizeMin: 2,
+          sizeMax: 5,
+          colors: [0xffffff, color],
+          drag: 2.5,
+          endScale: 0.04,
+        });
+        continue;
+      }
+      const desired = Math.atan2(ty - sh.y, tx - sh.x);
+      sh.angle = lerpAngle(sh.angle, desired, 10 * dt);
+      sh.x += Math.cos(sh.angle) * sh.speed * dt;
+      sh.y += Math.sin(sh.angle) * sh.speed * dt;
+      sh.trailTimer -= dt;
+      if (sh.trailTimer <= 0) {
+        sh.trailTimer = 0.022;
+        this.fx.emit(
+          sh.x - Math.cos(sh.angle) * 8 + rand(-2, 2),
+          sh.y - Math.sin(sh.angle) * 8 + rand(-2, 2),
+          -Math.cos(sh.angle) * 120 + rand(-30, 30),
+          -Math.sin(sh.angle) * 120 + rand(-30, 30),
+          Math.random() < 0.35 ? 0xffffff : color,
+          7,
+          0.18,
+          { alpha: 0.55, drag: 2.2, sizeEnd: 0.04 },
+        );
+      }
+      if (Math.hypot(tx - sh.x, ty - sh.y) <= targetR + 10) {
+        if (sh.targetEnemy) {
+          const e = sh.targetEnemy;
+          if (e.active && e.uid === sh.targetUid) {
+            const remaining = Math.max(0, 12 - (this.starBudget.get(e.uid) ?? 0));
+            const dmg = Math.min(3, remaining);
+            if (dmg > 0) {
+              this.starBudget.set(e.uid, (this.starBudget.get(e.uid) ?? 0) + dmg);
+              this.damageEnemy(e, dmg, e.x - this.px, e.y - this.py, { source: 'skill' }, false);
+            }
+          }
+        } else if (sh.targetPart) {
+          const p = sh.targetPart;
+          if (p.active && p.uid === sh.targetPartUid) this.damagePart(p, 3, { source: 'skill' });
+        }
+        this.fx.hitSpark(sh.x, sh.y, color, sh.angle + Math.PI);
+        this.fx.ring(sh.x, sh.y, 4, 38, color, 0.16, 0.8, 0, 2);
+        this.fx.burst(sh.x, sh.y, {
+          count: this.fxCount(10),
+          speedMin: 80,
+          speedMax: 320,
+          lifeMin: 0.1,
+          lifeMax: 0.24,
+          sizeMin: 2.5,
+          sizeMax: 7,
+          colors: [0xffffff, color],
+          drag: 2.4,
+          endScale: 0.03,
+        });
+        this.addSkillVisual('diamond', tx, ty, 0, 0, 0, 0, 0, 0.2, color, 20);
+        sh.active = false;
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Kestrel — Flashwire
+  // -------------------------------------------------------------------------
+
+  private castFlashwire(): boolean {
+    const color = 0xa8ff3d;
+    const cx = this.px;
+    const cy = this.py;
+    const cast = this.beginSkillCast('flashwire', cx, cy, this.aim, 1.5);
+    cast.ex = cx;
+    cast.ey = cy;
+    this.decoy.active = true;
+    this.decoy.x = cx;
+    this.decoy.y = cy;
+    this.decoy.life = 1.5;
+    this.decoySprite.tint = color;
+    this.areaDamage(cx, cy, 95, 4, { source: 'skill' }, true);
+    this.fx.ring(cx, cy, 8, 95, color, 0.26, 0.85, 0, 2);
+    this.fx.burst(cx, cy, {
+      count: this.fxCount(14),
+      speedMin: 50,
+      speedMax: 260,
+      lifeMin: 0.14,
+      lifeMax: 0.32,
+      sizeMin: 3,
+      sizeMax: 8,
+      colors: [0xffffff, color],
+      drag: 2.5,
+      endScale: 0.04,
+    });
+    this.audio.skillFlashwire();
+    return true;
+  }
+
+  private finishFlashwire(cast: SkillCastState): void {
+    if (!this.skillCast || this.skillCast.id !== cast.id) return;
+    const color = 0xa8ff3d;
+    const x = cast.x;
+    const y = cast.y;
+    const R = 175;
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (!e.active) continue;
+      const sparked = cast.hitUids.has(e.uid);
+      const inBlast = Math.hypot(e.x - x, e.y - y) <= R + e.r;
+      const dmg = Math.max(sparked ? 3 : 0, inBlast ? 7 : 0);
+      if (dmg > 0) {
+        const ex = e.x;
+        const ey = e.y;
+        const uid = e.uid;
+        this.damageEnemy(e, dmg, ex - x, ey - y, { source: 'skill' }, false);
+        this.addSkillVisual('diamond', ex, ey, 0, 0, 0, 0, 0, 0.24, color, inBlast ? 28 : 18);
+        if (sparked) {
+          this.fx.burst(ex, ey, {
+            count: this.fxCount(8),
+            speedMin: 60,
+            speedMax: 280,
+            lifeMin: 0.1,
+            lifeMax: 0.24,
+            sizeMin: 2.5,
+            sizeMax: 7,
+            colors: [0xffffff, color],
+            drag: 2.5,
+            endScale: 0.04,
+          });
+        }
+        void uid;
+      }
+    }
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const p = this.parts[i];
+      if (!p.active) continue;
+      const sparked = cast.hitParts.has(p.uid);
+      const inBlast = Math.hypot(p.x - x, p.y - y) <= R + p.r;
+      const dmg = Math.max(sparked ? 3 : 0, inBlast ? 7 : 0);
+      if (dmg > 0) this.damagePart(p, dmg, { source: 'skill' });
+    }
+    this.clearEnemyBulletsAround(x, y, R);
+    this.fx.ring(x, y, 12, R, color, 0.28, 0.9, 0, 2.3);
+    this.fx.ring(x, y, 6, 86, 0xffffff, 0.22, 0.6, 0, 2);
+    this.fx.burst(x, y, {
+      count: this.fxCount(26),
+      speedMin: 70,
+      speedMax: 380,
+      lifeMin: 0.16,
+      lifeMax: 0.42,
+      sizeMin: 3,
+      sizeMax: 11,
+      colors: [0xffffff, color],
+      drag: 2.4,
+      endScale: 0.04,
+    });
+    this.addSkillVisual('diamond', x, y, 0, 0, 0, 0, 0, 0.28, color, 34);
+    for (const uid of cast.hitUids) {
+      const e = this.enemies.find((v) => v.active && v.uid === uid);
+      if (e) this.addSkillVisual('diamond', e.x, e.y, 0, 0, 0, 0, 0, 0.22, color, 20);
+    }
+    this.shake = Math.max(this.shake, 7);
+    this.hitstop = Math.max(this.hitstop, 0.02);
+    this.audio.skillFlashwireSnap();
+    this.decoy.active = false;
+    this.decoySprite.visible = false;
+    this.endSkillCast(cast);
+  }
+
+  // -------------------------------------------------------------------------
+  // Bastion — Siege Ram
+  // -------------------------------------------------------------------------
+
+  private castSiegeRam(): boolean {
+    const dur = this.stats.spec === 'a' ? 5.0 : 3.0;
+    const cast = this.beginSkillCast('siegeram', this.px, this.py, this.aim, dur);
+    cast.phase = 'active';
+    this.barrierTimer = dur;
+    this.barrierAngle = this.aim;
+    this.barrierHalf = this.stats.spec === 'b' ? 44 : 64;
+    this.siegePlates = 0;
+    this.barrierHitCd = 0;
+    this.siegeSlamHit();
+    this.siegeSlamFx();
+    this.audio.skillSiegeRam();
+    return true;
+  }
+
+  private siegeSlamHit(): void {
+    const ax = this.aim;
     const half = Math.min(1.2, (this.barrierHalf * Math.PI) / 180 + 0.15);
     const R = 235;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -2523,7 +3075,17 @@ export class Run {
         e.vx += (dx / d) * kb;
         e.vy += (dy / d) * kb;
       }
-      this.damageEnemy(e, dmg, dx, dy, { source: 'skill' }, false);
+      this.damageEnemy(e, 4, dx, dy, { source: 'skill' }, false);
+    }
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const p = this.parts[i];
+      if (!p.active) continue;
+      const dx = p.x - this.px;
+      const dy = p.y - this.py;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d > R + p.r) continue;
+      if (Math.abs(angleDiff(Math.atan2(dy, dx), ax)) > half) continue;
+      this.damagePart(p, 4, { source: 'skill' });
     }
     for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
       const b = this.enemyBullets[i];
@@ -2535,6 +3097,11 @@ export class Run {
         this.releaseEnemyBulletAt(i);
       }
     }
+  }
+
+  private siegeSlamFx(): void {
+    const color = 0xffc14d;
+    const ax = this.aim;
     const cx = this.px + Math.cos(ax) * 105;
     const cy = this.py + Math.sin(ax) * 105;
     this.fx.ring(cx, cy, 16, 190, color, 0.42, 0.9, 0, 2.4);
@@ -2554,22 +3121,685 @@ export class Run {
       drag: 2.4,
       endScale: 0.04,
     });
+    this.shake = Math.max(this.shake, 8);
+    this.hitstop = Math.max(this.hitstop, 0.012);
+  }
+
+  private addSiegePlate(bulletX: number, bulletY: number): void {
+    if (!this.skillCast || this.skillCast.kind !== 'siegeram' || this.skillCast.phase !== 'active') return;
+    if (this.siegePlates >= 4) return;
+    this.siegePlates++;
+    this.audio.skillSiegePlate();
+    this.fx.burst(bulletX, bulletY, {
+      count: this.fxCount(5),
+      speedMin: 40,
+      speedMax: 220,
+      lifeMin: 0.08,
+      lifeMax: 0.2,
+      sizeMin: 2.5,
+      sizeMax: 6,
+      colors: [0xffffff, 0xffc14d],
+      drag: 2.5,
+      endScale: 0.04,
+    });
+  }
+
+  private releaseSiegeWall(): void {
+    const cast = this.skillCast;
+    if (!cast || cast.kind !== 'siegeram' || cast.phase !== 'active') return;
+    const halfRad = (this.barrierHalf * Math.PI) / 180;
+    const wallHalf = 108 * Math.sin(halfRad);
+    const plates = clamp(this.siegePlates, 0, 4);
+    cast.phase = 'releasing';
+    cast.elapsed = 0;
+    cast.duration = 0.5;
+    cast.x = this.px;
+    cast.y = this.py;
+    cast.angle = this.barrierAngle;
+    cast.value = wallHalf;
+    cast.value2 = plates;
+    cast.hitUids.clear();
+    cast.hitParts.clear();
+    this.barrierTimer = 0;
+    this.siegePlates = 0;
+    this.fx.ring(this.px, this.py, 80, 160, 0xffc14d, 0.24, 0.85, 0, 2.2);
+    this.fx.burst(this.px + Math.cos(cast.angle) * 80, this.py + Math.sin(cast.angle) * 80, {
+      count: this.fxCount(16),
+      speedMin: 80,
+      speedMax: 380,
+      lifeMin: 0.12,
+      lifeMax: 0.3,
+      sizeMin: 3,
+      sizeMax: 8,
+      colors: [0xffffff, 0xffc14d],
+      angle: cast.angle,
+      spread: 1.6,
+      drag: 2.4,
+      endScale: 0.04,
+    });
+    this.audio.skillSiegeWallRelease();
+  }
+
+  private updateSiegeWall(cast: SkillCastState, dt: number): void {
+    const prevElapsed = cast.elapsed;
+    cast.elapsed += dt;
+    const P = 650;
+    const T = 0.5;
+    const d0 = clamp(prevElapsed / T, 0, 1) * P;
+    const d1 = clamp(cast.elapsed / T, 0, 1) * P;
+    const fx = Math.cos(cast.angle);
+    const fy = Math.sin(cast.angle);
+    const sx = -fy;
+    const sy = fx;
+    const half = cast.value;
+    const dmg = 8 + cast.value2;
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (!e.active || cast.hitUids.has(e.uid)) continue;
+      const rx = e.x - cast.x;
+      const ry = e.y - cast.y;
+      const fwd = rx * fx + ry * fy;
+      const lat = Math.abs(rx * sx + ry * sy);
+      if (lat > half + e.r || fwd + e.r < d0 || fwd - e.r > d1) continue;
+      cast.hitUids.add(e.uid);
+      const hx = cast.x + fx * fwd;
+      const hy = cast.y + fy * fwd;
+      this.damageEnemy(e, dmg, fx, fy, { source: 'skill' }, false);
+      this.fx.burst(hx, hy, {
+        count: this.fxCount(12),
+        speedMin: 70,
+        speedMax: 360,
+        lifeMin: 0.12,
+        lifeMax: 0.28,
+        sizeMin: 3,
+        sizeMax: 8,
+        colors: [0xffffff, 0xffc14d, 0xff6a3d],
+        angle: cast.angle,
+        spread: Math.PI * 1.6,
+        drag: 2.4,
+        endScale: 0.04,
+      });
+      this.fx.ring(hx, hy, 6, 46, 0xffc14d, 0.16, 0.8, 0, 2);
+    }
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const p = this.parts[i];
+      if (!p.active || cast.hitParts.has(p.uid)) continue;
+      const rx = p.x - cast.x;
+      const ry = p.y - cast.y;
+      const fwd = rx * fx + ry * fy;
+      const lat = Math.abs(rx * sx + ry * sy);
+      if (lat > half + p.r || fwd + p.r < d0 || fwd - p.r > d1) continue;
+      cast.hitParts.add(p.uid);
+      this.damagePart(p, dmg, { source: 'skill' });
+    }
+    for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
+      const b = this.enemyBullets[i];
+      const rx = b.x - cast.x;
+      const ry = b.y - cast.y;
+      const fwd = rx * fx + ry * fy;
+      const lat = Math.abs(rx * sx + ry * sy);
+      if (lat <= half + b.r && fwd >= d0 - 10 && fwd <= d1 + 10) {
+        this.burstEnemyBullet(b);
+        this.releaseEnemyBulletAt(i);
+      }
+    }
+    if (cast.elapsed >= T) {
+      const ex = cast.x + fx * P;
+      const ey = cast.y + fy * P;
+      this.fx.burst(ex, ey, {
+        count: this.fxCount(16),
+        speedMin: 80,
+        speedMax: 360,
+        lifeMin: 0.14,
+        lifeMax: 0.34,
+        sizeMin: 3,
+        sizeMax: 9,
+        colors: [0xffffff, 0xffc14d],
+        drag: 2.4,
+        endScale: 0.04,
+      });
+      this.fx.ring(ex, ey, 8, 70, 0xffc14d, 0.18, 0.7, 0, 2);
+      this.addSkillVisual(
+        'slash',
+        cast.x + fx * 0 - sx * half,
+        cast.y + fy * 0 - sy * half,
+        ex - sx * half,
+        ey - sy * half,
+        0,
+        0,
+        0,
+        0.26,
+        0xffc14d,
+        3,
+      );
+      this.addSkillVisual(
+        'slash',
+        cast.x + sx * half,
+        cast.y + sy * half,
+        ex + sx * half,
+        ey + sy * half,
+        0,
+        0,
+        0,
+        0.26,
+        0xffc14d,
+        3,
+      );
+      this.endSkillCast(cast);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Specter — Deathmark
+  // -------------------------------------------------------------------------
+
+  private findDeathmarkTarget(): {
+    enemy: EnemyRec | null;
+    part: PartRec | null;
+    x: number;
+    y: number;
+    uid: number;
+    partUid: number;
+  } | null {
+    const cx = this.aimCursorX;
+    const cy = this.aimCursorY;
+    let bestEnemy: EnemyRec | null = null;
+    let bestEnemyD = 120.01;
+    for (const e of this.enemies) {
+      if (!e.active || e.kind === 'echo') continue;
+      if (e.isBoss && e.bossId === 'choir' && e.bState === 90) continue;
+      const d = Math.hypot(e.x - cx, e.y - cy);
+      if (d <= 120 && d < bestEnemyD) {
+        bestEnemyD = d;
+        bestEnemy = e;
+      }
+    }
+    let bestPart: PartRec | null = null;
+    let bestPartD = 120.01;
+    for (const p of this.parts) {
+      if (!p.active) continue;
+      const d = Math.hypot(p.x - cx, p.y - cy);
+      if (d <= 120 && d < bestPartD) {
+        bestPartD = d;
+        bestPart = p;
+      }
+    }
+    if (bestPart && (!bestEnemy || bestPartD <= bestEnemyD + 20)) {
+      return { enemy: null, part: bestPart, x: bestPart.x, y: bestPart.y, uid: 0, partUid: bestPart.uid };
+    }
+    if (bestEnemy) {
+      return { enemy: bestEnemy, part: null, x: bestEnemy.x, y: bestEnemy.y, uid: bestEnemy.uid, partUid: 0 };
+    }
+    return null;
+  }
+
+  private castDeathmark(): boolean {
+    const target = this.findDeathmarkTarget();
+    if (!target) {
+      this.skillMissX = this.aimCursorX;
+      this.skillMissY = this.aimCursorY;
+      this.skillMissTimer = 0.24;
+      return false;
+    }
+    const color = COLORS.violet;
+    const cast = this.beginSkillCast('deathmark', target.x, target.y, this.aim, 1.2);
+    cast.targetEnemy = target.enemy;
+    cast.targetPart = target.part;
+    cast.targetUid = target.uid;
+    cast.targetPartUid = target.partUid;
+    cast.lastX = target.x;
+    cast.lastY = target.y;
+    this.veilTimer = 1.2;
+    this.veilArmed = false;
+    this.veilBurstPending = false;
+    this.iframes = Math.max(this.iframes, 0.15);
+    for (const e of this.enemies) {
+      if (e.active && e.kind === 'leech' && e.leechState === 2) {
+        e.leechState = 3;
+        e.leechTimer = 2.0;
+      }
+    }
+    this.audio.skillDeathmark();
+    if (target.enemy) {
+      const e = target.enemy;
+      this.damageEnemy(e, 4, e.x - this.px, e.y - this.py, { source: 'skill' }, false);
+      if (!e.active) {
+        this.finishDeathmark(cast);
+        return true;
+      }
+    } else if (target.part) {
+      const p = target.part;
+      this.damagePart(p, 4, { source: 'skill' });
+      if (!p.active) {
+        this.finishDeathmark(cast);
+        return true;
+      }
+    }
+    this.fx.ring(target.x, target.y, 12, 48, color, 0.22, 0.8, 0, 2);
+    this.fx.burst(target.x, target.y, {
+      count: this.fxCount(10),
+      speedMin: 40,
+      speedMax: 200,
+      lifeMin: 0.12,
+      lifeMax: 0.3,
+      sizeMin: 2.5,
+      sizeMax: 7,
+      colors: [0xffffff, color],
+      drag: 2.6,
+      endScale: 0.04,
+    });
+    return true;
+  }
+
+  private finishDeathmark(cast: SkillCastState): void {
+    if (!this.skillCast || this.skillCast.id !== cast.id) return;
+    const color = COLORS.violet;
+    const tx = cast.lastX;
+    const ty = cast.lastY;
+    if (cast.targetEnemy) {
+      const e = cast.targetEnemy;
+      if (e.active && e.uid === cast.targetUid) {
+        this.damageEnemy(e, 8, e.x - this.px, e.y - this.py, { source: 'skill' }, false);
+      }
+    } else if (cast.targetPart) {
+      const p = cast.targetPart;
+      if (p.active && p.uid === cast.targetPartUid) this.damagePart(p, 8, { source: 'skill' });
+    }
+    const a1 = cast.angle + Math.PI / 4;
+    const a2 = cast.angle - Math.PI / 4;
+    const halfLen = 180;
+    const cuts = [a1, a2];
+    const cutHit = (x: number, y: number, r: number): boolean => {
+      for (const a of cuts) {
+        const x1 = tx + Math.cos(a) * halfLen;
+        const y1 = ty + Math.sin(a) * halfLen;
+        const x2 = tx - Math.cos(a) * halfLen;
+        const y2 = ty - Math.sin(a) * halfLen;
+        if (pointSegDist(x, y, x1, y1, x2, y2).d <= 24 + r) return true;
+      }
+      return false;
+    };
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (!e.active) continue;
+      if (cast.targetEnemy && e.uid === cast.targetUid) continue;
+      if (!cutHit(e.x, e.y, e.r)) continue;
+      if (cast.hitUids.has(e.uid)) continue;
+      cast.hitUids.add(e.uid);
+      const ex = e.x;
+      const ey = e.y;
+      this.damageEnemy(e, 5, ex - tx, ey - ty, { source: 'skill' }, false);
+      this.fx.hitSpark(ex, ey, color, Math.random() * TAU);
+    }
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const p = this.parts[i];
+      if (!p.active) continue;
+      if (cast.targetPart && p.uid === cast.targetPartUid) continue;
+      if (!cutHit(p.x, p.y, p.r)) continue;
+      if (cast.hitParts.has(p.uid)) continue;
+      cast.hitParts.add(p.uid);
+      this.damagePart(p, 5, { source: 'skill' });
+    }
+    for (const a of cuts) {
+      this.addSkillVisual(
+        'slash',
+        tx + Math.cos(a) * halfLen,
+        ty + Math.sin(a) * halfLen,
+        tx - Math.cos(a) * halfLen,
+        ty - Math.sin(a) * halfLen,
+        0,
+        0,
+        0,
+        0.28,
+        0xffffff,
+        4.5,
+      );
+      this.addSkillVisual(
+        'slash',
+        tx + Math.cos(a) * halfLen,
+        ty + Math.sin(a) * halfLen,
+        tx - Math.cos(a) * halfLen,
+        ty - Math.sin(a) * halfLen,
+        0,
+        0,
+        0,
+        0.34,
+        color,
+        8,
+      );
+    }
+    this.addSkillVisual('diamond', tx, ty, 0, 0, 0, 0, 0, 0.24, color, 46);
+    this.fx.burst(tx, ty, {
+      count: this.fxCount(24),
+      speedMin: 80,
+      speedMax: 460,
+      lifeMin: 0.14,
+      lifeMax: 0.38,
+      sizeMin: 3,
+      sizeMax: 10,
+      colors: [0xffffff, color],
+      drag: 2.3,
+      endScale: 0.04,
+    });
+    this.fx.ring(tx, ty, 8, 90, color, 0.22, 0.85, 0, 2.2);
     this.shake = Math.max(this.shake, 9);
-    this.flash('nova');
-    this.hitstop = Math.max(this.hitstop, 0.014);
-    this.audio.explode(0.7);
+    this.hitstop = Math.max(this.hitstop, 0.018);
+    this.audio.skillDeathmarkFinish();
+    this.veilTimer = 0;
+    this.veilArmed = true;
+    this.endSkillCast(cast);
   }
 
-  private triggerAnchorBlast(x: number, y: number, dmg: number): void {
-    const color = this.stats.primaryColor;
-    this.skillDetonate(x, y, 140, dmg, color, 6, 155, true);
-    this.fx.ring(x, y, 10, 185, this.stats.accent, 0.4, 0.65, 0.05, 2.2);
+  // -------------------------------------------------------------------------
+  // Hive — Arc Foundry
+  // -------------------------------------------------------------------------
+
+  private castArcFoundry(): boolean {
+    const color = COLORS.mint;
+    const dur = this.stats.spec === 'b' ? 6.0 : 4.0;
+    const R = 145;
+    const halfBase = Math.cos(Math.PI / 6) * R;
+    const minDX = -halfBase;
+    const maxDX = halfBase;
+    const minDY = -R;
+    const maxDY = R * 0.5;
+    const margin = 14;
+    const minCX = this.bx0 + margin - minDX;
+    const maxCX = this.bx1 - margin - maxDX;
+    const minCY = this.by0 + margin - minDY;
+    const maxCY = this.by1 - margin - maxDY;
+    const cx = minCX <= maxCX ? clamp(this.aimCursorX, minCX, maxCX) : (this.bx0 + this.bx1) / 2;
+    const cy = minCY <= maxCY ? clamp(this.aimCursorY, minCY, maxCY) : (this.by0 + this.by1) / 2;
+    const cast = this.beginSkillCast('arcfoundry', cx, cy, this.aim, dur);
+    cast.tick = 1.0;
+    this.anchorTimer = dur;
+    this.anchorX = cx;
+    this.anchorY = cy;
+    const verts = this.arcTriangleVertices(cx, cy);
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (!e.active || e.kind === 'echo') continue;
+      if (!this.pointInTriangle(e.x, e.y, verts[0][0], verts[0][1], verts[1][0], verts[1][1], verts[2][0], verts[2][1])) continue;
+      this.damageEnemy(e, 5, e.x - cx, e.y - cy, { source: 'skill' }, false);
+    }
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const p = this.parts[i];
+      if (!p.active) continue;
+      if (!this.pointInTriangle(p.x, p.y, verts[0][0], verts[0][1], verts[1][0], verts[1][1], verts[2][0], verts[2][1])) continue;
+      this.damagePart(p, 5, { source: 'skill' });
+    }
+    for (let i = 0; i < 3; i++) {
+      this.fx.ring(verts[i][0], verts[i][1], 8, 58, color, 0.24, 0.85, i * 0.07, 2);
+      this.fx.burst(verts[i][0], verts[i][1], {
+        count: this.fxCount(7),
+        speedMin: 40,
+        speedMax: 200,
+        lifeMin: 0.12,
+        lifeMax: 0.26,
+        sizeMin: 2.5,
+        sizeMax: 7,
+        colors: [0xffffff, color],
+        drag: 2.6,
+        endScale: 0.04,
+      });
+    }
+    this.audio.skillArcFoundry();
+    return true;
   }
 
-  private detonateKnot(): void {
-    const R = 170 * (this.stats.spec === 'a' ? 1.3 : 1) + 35;
-    this.skillDetonate(this.knotX, this.knotY, R, 9, this.stats.primaryColor, 12, R + 25, true);
-    this.fx.ring(this.knotX, this.knotY, 20, R + 70, 0xb48cff, 0.55, 0.75, 0, 2.6);
+  private arcFoundryPulse(cast: SkillCastState): void {
+    const color = COLORS.mint;
+    const verts = this.arcTriangleVertices(cast.x, cast.y);
+    const inside: EnemyRec[] = [];
+    for (const e of this.enemies) {
+      if (!e.active || e.kind === 'echo') continue;
+      if (this.pointInTriangle(e.x, e.y, verts[0][0], verts[0][1], verts[1][0], verts[1][1], verts[2][0], verts[2][1])) {
+        inside.push(e);
+      }
+    }
+    const focus = this.hiveFocusUid;
+    inside.sort((a, b) => {
+      const af = a.uid === focus ? 0 : 1;
+      const bf = b.uid === focus ? 0 : 1;
+      if (af !== bf) return af - bf;
+      return (
+        Math.hypot(a.x - cast.x, a.y - cast.y) - Math.hypot(b.x - cast.x, b.y - cast.y)
+      );
+    });
+    const picked = inside.slice(0, 5);
+    for (let i = 0; i < picked.length; i++) {
+      const e = picked[i];
+      if (!e.active) continue;
+      const ex = e.x;
+      const ey = e.y;
+      const v = verts[i % 3];
+      this.addSkillVisual('arc', v[0], v[1], ex, ey, 0, 0, 0, 0.2, color, 2.4);
+      this.damageEnemy(e, 2, ex - cast.x, ey - cast.y, { source: 'skill' }, false);
+      this.fx.hitSpark(ex, ey, color, Math.random() * TAU);
+    }
+    this.audio.skillArcFoundryPulse();
+  }
+
+  private arcFoundryFinal(cast: SkillCastState): void {
+    const color = COLORS.mint;
+    const verts = this.arcTriangleVertices(cast.x, cast.y);
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (!e.active || e.kind === 'echo') continue;
+      if (!this.pointInTriangle(e.x, e.y, verts[0][0], verts[0][1], verts[1][0], verts[1][1], verts[2][0], verts[2][1])) continue;
+      this.damageEnemy(e, 6, e.x - cast.x, e.y - cast.y, { source: 'skill' }, false);
+    }
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const p = this.parts[i];
+      if (!p.active) continue;
+      if (!this.pointInTriangle(p.x, p.y, verts[0][0], verts[0][1], verts[1][0], verts[1][1], verts[2][0], verts[2][1])) continue;
+      this.damagePart(p, 6, { source: 'skill' });
+    }
+    this.addSkillVisual('triCollapse', cast.x, cast.y, 0, 0, 0, 0, 0, 0.22, 0xffffff, 3);
+    this.fx.ring(cast.x, cast.y, 10, 180, color, 0.32, 0.9, 0, 2.4);
+    this.fx.ring(cast.x, cast.y, 6, 96, 0xffffff, 0.26, 0.65, 0, 2);
+    this.fx.burst(cast.x, cast.y, {
+      count: this.fxCount(30),
+      speedMin: 80,
+      speedMax: 420,
+      lifeMin: 0.16,
+      lifeMax: 0.4,
+      sizeMin: 3,
+      sizeMax: 10,
+      colors: [0xffffff, color],
+      drag: 2.4,
+      endScale: 0.04,
+    });
+    this.shake = Math.max(this.shake, 10);
+    this.hitstop = Math.max(this.hitstop, 0.02);
+    this.audio.skillArcFoundryCollapse();
+    this.anchorTimer = 0;
+    this.endSkillCast(cast);
+  }
+
+  // -------------------------------------------------------------------------
+  // Eclipse — Binary Crush
+  // -------------------------------------------------------------------------
+
+  private castBinaryCrush(): boolean {
+    const color = 0xff4fd8;
+    const specA = this.stats.spec === 'a';
+    const startOffset = specA ? 240 * 1.3 : 240;
+    const dur = specA ? 0.5 : 1.0;
+    const cx = clamp(this.aimCursorX, this.bx0 + 6, this.bx1 - 6);
+    const cy = clamp(this.aimCursorY, this.by0 + 6, this.by1 - 6);
+    const angle = this.aim;
+    const cast = this.beginSkillCast('binarycrush', cx, cy, angle, dur);
+    cast.value = startOffset;
+    const fx = Math.cos(angle);
+    const fy = Math.sin(angle);
+    const sx = -fy;
+    const sy = fx;
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (!e.active) continue;
+      const rx = e.x - cx;
+      const ry = e.y - cy;
+      const along = rx * fx + ry * fy;
+      const lat = rx * sx + ry * sy;
+      if (Math.abs(along) <= 150 + e.r && Math.abs(lat) <= e.r + 8) {
+        cast.hitUids.add(e.uid);
+        const ex = e.x;
+        const ey = e.y;
+        this.damageEnemy(e, 5, ex - cx, ey - cy, { source: 'skill' }, false);
+        this.fx.hitSpark(ex, ey, color, Math.random() * TAU);
+      }
+    }
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const p = this.parts[i];
+      if (!p.active) continue;
+      const rx = p.x - cx;
+      const ry = p.y - cy;
+      const along = rx * fx + ry * fy;
+      const lat = rx * sx + ry * sy;
+      if (Math.abs(along) <= 150 + p.r && Math.abs(lat) <= p.r + 8) {
+        cast.hitParts.add(p.uid);
+        this.damagePart(p, 5, { source: 'skill' });
+      }
+    }
+    this.fx.ring(cx, cy, 8, 70, color, 0.22, 0.8, 0, 2);
+    this.fx.burst(cx, cy, {
+      count: this.fxCount(12),
+      speedMin: 40,
+      speedMax: 200,
+      lifeMin: 0.12,
+      lifeMax: 0.28,
+      sizeMin: 2.5,
+      sizeMax: 7,
+      colors: [0xffffff, color],
+      drag: 2.5,
+      endScale: 0.04,
+    });
+    this.audio.skillBinaryCrush();
+    return true;
+  }
+
+  private updateBinaryCrush(cast: SkillCastState, dt: number): void {
+    const color = 0xff4fd8;
+    const prevElapsed = cast.elapsed;
+    cast.elapsed += dt;
+    const p0 = clamp(prevElapsed / cast.duration, 0, 1);
+    const p1 = clamp(cast.elapsed / cast.duration, 0, 1);
+    const off0 = cast.value * (1 - p0);
+    const off1 = cast.value * (1 - p1);
+    const cx = cast.x;
+    const cy = cast.y;
+    const fx = Math.cos(cast.angle);
+    const fy = Math.sin(cast.angle);
+    const sx = -fy;
+    const sy = fx;
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (!e.active) continue;
+      const rx = e.x - cx;
+      const ry = e.y - cy;
+      const along = rx * fx + ry * fy;
+      const lat = rx * sx + ry * sy;
+      if (Math.abs(along) > 150 + e.r) continue;
+      const absLat = Math.abs(lat);
+      if (!e.isBoss && e.kind !== 'dummy' && e.kind !== 'echo' && absLat <= cast.value + e.r) {
+        const step = clamp(-lat, -320 * dt, 320 * dt);
+        e.x = clamp(e.x + sx * step, this.bx0 + 8, this.bx1 - 8);
+        e.y = clamp(e.y + sy * step, this.by0 + 8, this.by1 - 8);
+      }
+      if (!cast.hitUids.has(e.uid)) {
+        const seamTouch = absLat <= e.r + 8;
+        const frontTouch = absLat + e.r >= off1 && absLat - e.r <= off0;
+        if (seamTouch || frontTouch) {
+          cast.hitUids.add(e.uid);
+          const ex = e.x;
+          const ey = e.y;
+          this.damageEnemy(e, 5, ex - cx, ey - cy, { source: 'skill' }, false);
+          this.fx.hitSpark(ex, ey, color, Math.random() * TAU);
+          this.addSkillVisual('slash', ex - sx * 26, ey - sy * 26, ex + sx * 26, ey + sy * 26, 0, 0, 0, 0.14, color, 2);
+        }
+      }
+    }
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const p = this.parts[i];
+      if (!p.active || cast.hitParts.has(p.uid)) continue;
+      const rx = p.x - cx;
+      const ry = p.y - cy;
+      const along = rx * fx + ry * fy;
+      const lat = rx * sx + ry * sy;
+      if (Math.abs(along) > 150 + p.r) continue;
+      const absLat = Math.abs(lat);
+      const seamTouch = absLat <= p.r + 8;
+      const frontTouch = absLat + p.r >= off1 && absLat - p.r <= off0;
+      if (seamTouch || frontTouch) {
+        cast.hitParts.add(p.uid);
+        this.damagePart(p, 5, { source: 'skill' });
+      }
+    }
+    if (p1 >= 1) {
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        if (!e.active) continue;
+        const rx = e.x - cx;
+        const ry = e.y - cy;
+        const along = Math.abs(rx * fx + ry * fy);
+        const lat = Math.abs(rx * sx + ry * sy);
+        if (along <= 150 + e.r && lat <= 50 + e.r) {
+          this.damageEnemy(e, 8, e.x - cx, e.y - cy, { source: 'skill' }, false);
+        }
+      }
+      for (let i = this.parts.length - 1; i >= 0; i--) {
+        const p = this.parts[i];
+        if (!p.active) continue;
+        const rx = p.x - cx;
+        const ry = p.y - cy;
+        const along = Math.abs(rx * fx + ry * fy);
+        const lat = Math.abs(rx * sx + ry * sy);
+        if (along <= 150 + p.r && lat <= 50 + p.r) {
+          this.damagePart(p, 8, { source: 'skill' });
+        }
+      }
+      for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
+        const b = this.enemyBullets[i];
+        const rx = b.x - cx;
+        const ry = b.y - cy;
+        const along = Math.abs(rx * fx + ry * fy);
+        const lat = Math.abs(rx * sx + ry * sy);
+        if (along <= 150 + b.r && lat <= 50 + b.r) {
+          this.burstEnemyBullet(b);
+          this.releaseEnemyBulletAt(i);
+        }
+      }
+      const hx1 = cx - fx * 150;
+      const hy1 = cy - fy * 150;
+      const hx2 = cx + fx * 150;
+      const hy2 = cy + fy * 150;
+      this.addSkillVisual('slash', hx1, hy1, hx2, hy2, 0, 0, 0, 0.26, color, 10);
+      this.addSkillVisual('slash', hx1, hy1, hx2, hy2, 0, 0, 0, 0.3, 0xffffff, 3);
+      const debrisCount = Math.max(4, Math.round(18 * clamp(this.options.fxDensity, 0.2, 1)));
+      for (let k = 0; k < debrisCount; k++) {
+        const along = rand(-148, 148);
+        const dir = k % 2 === 0 ? 1 : -1;
+        const px = cx + fx * along + sx * dir * rand(6, 44);
+        const py = cy + fy * along + sy * dir * rand(6, 44);
+        this.fx.emit(
+          px,
+          py,
+          sx * dir * rand(120, 360) + fx * rand(-60, 60),
+          sy * dir * rand(120, 360) + fy * rand(-60, 60),
+          k % 3 === 0 ? 0xffffff : color,
+          rand(3, 8),
+          rand(0.16, 0.38),
+          { alpha: 0.9, drag: 2.3, sizeEnd: 0.04 },
+        );
+      }
+      this.fx.ring(cx, cy, 10, 110, color, 0.25, 0.9, 0, 2.2);
+      this.fx.ring(cx, cy, 6, 70, 0xffffff, 0.22, 0.65, 0, 2);
+      this.shake = Math.max(this.shake, 12);
+      this.hitstop = Math.max(this.hitstop, 0.022);
+      this.audio.skillBinaryCrushHit();
+      this.endSkillCast(cast);
+    }
   }
 
   /** Phase Dash impact: small hulls are destroyed, tank/boss hulls take heavy damage (> orb damage). */
@@ -2609,114 +3839,164 @@ export class Run {
     }
   }
 
-  private castSkill(): void {
-    const ship = this.snapshot.shipId;
-    const color = this.stats.primaryColor;
-    this.skillCooldown = this.effectiveSkillCd();
-    this.skillReadyNotified = false;
-
-    switch (ship) {
-      case 'vanguard': {
-        const R = 155;
-        this.skillDetonate(this.px, this.py, R, 5, color, 10, R + 25, true);
-        for (const e of this.enemies) {
-          if (!e.active || e.isBoss || e.kind === 'dummy') continue;
-          const dx = e.x - this.px;
-          const dy = e.y - this.py;
-          const d = Math.hypot(dx, dy) || 1;
-          if (d < R + e.r) {
-            e.vx += (dx / d) * 640;
-            e.vy += (dy / d) * 640;
-            e.x += (dx / d) * 26;
-            e.y += (dy / d) * 26;
-            e.slowT = Math.max(e.slowT, 0.5);
-          }
-        }
-        for (const pl of this.pulls) {
-          if (pl.active && pl.state === 2) pl.timer = Math.max(pl.timer, 0.1);
-        }
-        this.audio.skill();
+  private castSkill(): boolean {
+    if (this.classic || this.skillIsActive()) return false;
+    let ok = false;
+    switch (this.snapshot.shipId) {
+      case 'vanguard':
+        ok = this.castStarbreaker();
         break;
-      }
-      case 'kestrel': {
-        this.decoy.active = true;
-        this.decoy.x = this.px;
-        this.decoy.y = this.py;
-        this.decoy.life = 2.5;
-        this.fx.ring(this.px, this.py, 12, 110, 0xa8ff3d, 0.35, 0.85);
-        this.fx.burst(this.px, this.py, {
-          count: this.fxCount(10),
-          speedMin: 60,
-          speedMax: 280,
-          lifeMin: 0.15,
-          lifeMax: 0.35,
-          sizeMin: 3,
-          sizeMax: 8,
-          colors: [0xffffff, 0xa8ff3d],
-          drag: 2.6,
-        });
-        this.audio.skill();
+      case 'kestrel':
+        ok = this.castFlashwire();
         break;
-      }
-      case 'bastion': {
-        const dur = this.stats.spec === 'a' ? 5.0 : 3.0;
-        this.barrierTimer = dur;
-        this.barrierAngle = this.aim;
-        this.barrierHalf = this.stats.spec === 'b' ? 44 : 64;
-        this.fx.ring(this.px + Math.cos(this.aim) * 60, this.py + Math.sin(this.aim) * 60, 10, 80, 0xffc14d, 0.3, 0.85);
-        this.triggerBulwarkBlast(4);
-        this.audio.skill();
+      case 'bastion':
+        ok = this.castSiegeRam();
         break;
-      }
-      case 'specter': {
-        this.veilTimer = 2.0;
-        this.veilArmed = false;
-        this.veilBurstPending = true;
-        this.iframes = Math.max(this.iframes, 0.15);
-        this.fx.ring(this.px, this.py, 14, 110, color, 0.36, 0.85);
-        this.fx.burst(this.px, this.py, {
-          count: this.fxCount(12),
-          speedMin: 50,
-          speedMax: 240,
-          lifeMin: 0.2,
-          lifeMax: 0.45,
-          sizeMin: 3,
-          sizeMax: 9,
-          colors: [0xffffff, color],
-          drag: 2.4,
-        });
-        for (const e of this.enemies) {
-          if (e.active && e.kind === 'leech' && e.leechState === 2) {
-            e.leechState = 3;
-            e.leechTimer = 2.0;
-          }
-        }
-        this.audio.skill();
+      case 'specter':
+        ok = this.castDeathmark();
         break;
-      }
-      case 'hive': {
-        const dur = this.stats.spec === 'b' ? 6.0 : 4.0;
-        this.anchorTimer = dur;
-        this.anchorX = clamp(this.aimCursorX, this.bx0 + 24, this.bx1 - 24);
-        this.anchorY = clamp(this.aimCursorY, this.by0 + 24, this.by1 - 24);
-        this.triggerAnchorBlast(this.anchorX, this.anchorY, 5);
-        this.audio.skill();
+      case 'hive':
+        ok = this.castArcFoundry();
         break;
-      }
-      case 'eclipse': {
-        const orbit = this.stats.spec === 'a';
-        const dur = orbit ? 1.5 : 2.0;
-        this.knotTimer = dur;
-        this.knotX = clamp(this.aimCursorX, this.bx0 + 24, this.bx1 - 24);
-        this.knotY = clamp(this.aimCursorY, this.by0 + 24, this.by1 - 24);
-        this.fx.ring(this.knotX, this.knotY, 12, 110, color, 0.38, 0.85);
-        this.fx.ring(this.knotX, this.knotY, 8, 60, 0xffffff, 0.3, 0.6);
-        this.audio.skill();
+      case 'eclipse':
+        ok = this.castBinaryCrush();
         break;
-      }
     }
-    this.updateHudView();
+    if (ok) {
+      this.skillCooldown = this.effectiveSkillCd();
+      this.skillReadyNotified = false;
+      this.updateHudView();
+    }
+    return ok;
   }
+
+  private updateSkillCast(dt: number): void {
+    for (let i = this.skillVisuals.length - 1; i >= 0; i--) {
+      const v = this.skillVisuals[i];
+      v.life -= dt;
+      if (v.life <= 0) this.skillVisuals.splice(i, 1);
+    }
+    if (this.skillMissTimer > 0) this.skillMissTimer = Math.max(0, this.skillMissTimer - dt);
+    const cast = this.skillCast;
+    if (!cast) return;
+
+    if (cast.kind === 'starbreaker') {
+      cast.elapsed += dt;
+      if (cast.phase === 'delay' && cast.elapsed >= cast.tick) {
+        cast.phase = 'active';
+        this.launchStarbreakerShards(cast);
+      }
+      if (cast.phase === 'active') this.updateStarbreakerShards(dt);
+      const anyShard = this.skillShards.some((s) => s.active);
+      if (cast.phase === 'active' && !anyShard) {
+        this.endSkillCast(cast);
+      } else if (cast.elapsed >= cast.duration) {
+        this.endSkillCast(cast);
+      }
+      return;
+    }
+
+    if (cast.kind === 'flashwire') {
+      const color = 0xa8ff3d;
+      cast.elapsed += dt;
+      const prevX = cast.ex;
+      const prevY = cast.ey;
+      const curX = this.px;
+      const curY = this.py;
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        if (!e.active || cast.hitUids.has(e.uid)) continue;
+        const dNow = pointSegDist(e.x, e.y, cast.x, cast.y, curX, curY).d;
+        const dPrev = pointSegDist(e.x, e.y, cast.x, cast.y, prevX, prevY).d;
+        if (Math.min(dNow, dPrev) <= 24 + e.r) {
+          cast.hitUids.add(e.uid);
+          const ex = e.x;
+          const ey = e.y;
+          this.damageEnemy(e, 5, ex - cast.x, ey - cast.y, { source: 'skill' }, false);
+          this.fx.hitSpark(ex, ey, color, Math.atan2(ey - cast.y, ex - cast.x));
+          this.addSkillVisual('diamond', ex, ey, 0, 0, 0, 0, 0, 0.2, color, 18);
+        }
+      }
+      for (let i = this.parts.length - 1; i >= 0; i--) {
+        const p = this.parts[i];
+        if (!p.active || cast.hitParts.has(p.uid)) continue;
+        const dNow = pointSegDist(p.x, p.y, cast.x, cast.y, curX, curY).d;
+        const dPrev = pointSegDist(p.x, p.y, cast.x, cast.y, prevX, prevY).d;
+        if (Math.min(dNow, dPrev) <= 24 + p.r) {
+          cast.hitParts.add(p.uid);
+          this.damagePart(p, 5, { source: 'skill' });
+          this.fx.hitSpark(p.x, p.y, color, Math.atan2(p.y - cast.y, p.x - cast.x));
+        }
+      }
+      cast.ex = curX;
+      cast.ey = curY;
+      this.decoy.life = Math.max(0, cast.duration - cast.elapsed);
+      if (cast.elapsed >= cast.duration) this.finishFlashwire(cast);
+      return;
+    }
+
+    if (cast.kind === 'siegeram') {
+      if (cast.phase === 'active') {
+        cast.elapsed += dt;
+        this.barrierTimer = Math.max(0, cast.duration - cast.elapsed);
+        if (this.stats.spec === 'a') {
+          this.barrierAngle = lerpAngle(this.barrierAngle, this.aim, 2.6 * dt);
+        } else {
+          this.barrierAngle = this.aim;
+        }
+        if (cast.elapsed >= cast.duration || this.barrierTimer <= 0) this.releaseSiegeWall();
+      } else if (cast.phase === 'releasing') {
+        this.updateSiegeWall(cast, dt);
+      }
+      return;
+    }
+
+    if (cast.kind === 'deathmark') {
+      cast.elapsed += dt;
+      let alive = false;
+      if (cast.targetEnemy) {
+        const e = cast.targetEnemy;
+        if (e.active && e.uid === cast.targetUid) {
+          alive = true;
+          cast.lastX = e.x;
+          cast.lastY = e.y;
+        }
+      } else if (cast.targetPart) {
+        const p = cast.targetPart;
+        if (p.active && p.uid === cast.targetPartUid) {
+          alive = true;
+          cast.lastX = p.x;
+          cast.lastY = p.y;
+        }
+      }
+      cast.x = cast.lastX;
+      cast.y = cast.lastY;
+      this.veilTimer = alive ? Math.max(0, cast.duration - cast.elapsed) : 0;
+      if (!alive || cast.elapsed >= cast.duration) {
+        this.finishDeathmark(cast);
+      }
+      return;
+    }
+
+    if (cast.kind === 'arcfoundry') {
+      cast.elapsed += dt;
+      this.anchorTimer = Math.max(0, cast.duration - cast.elapsed);
+      if (cast.elapsed >= cast.duration) {
+        this.arcFoundryFinal(cast);
+        return;
+      }
+      while (cast.elapsed >= cast.tick && cast.tick < cast.duration) {
+        cast.tick += 1;
+        this.arcFoundryPulse(cast);
+      }
+      return;
+    }
+
+    if (cast.kind === 'binarycrush') {
+      this.updateBinaryCrush(cast, dt);
+    }
+  }
+
 
   private aimCursorX = 0;
   private aimCursorY = 0;
@@ -4322,7 +5602,7 @@ export class Run {
               if (!this.classic && this.veilTimer > 0) {
                 // Untargetable: skip shot.
               } else {
-                this.fireAimedAt(e.x, e.y, tgtX, tgtY, 300, 0xd39bff, 0.15, e.elite === 'speed' ? 6.5 : 6.5, 5.5);
+                this.fireAimedAt(e.x, e.y, px, py, 300, 0xd39bff, 0.15, e.elite === 'speed' ? 6.5 : 6.5, 5.5);
                 this.fx.ring(e.x, e.y, 6, 34, 0xd39bff, 0.22, 0.8);
                 this.audio.enemyShoot();
               }
@@ -4488,18 +5768,6 @@ export class Run {
 
     // Binary shared tether.
     if (!this.classic) this.updateBinaryTether(dt);
-
-    // Decoy timer / burst.
-    if (this.decoy.active) {
-      this.decoy.life -= dt;
-      if (this.decoy.life <= 0) {
-        this.decoy.active = false;
-        this.decoySprite.visible = false;
-        const x = this.decoy.x;
-        const y = this.decoy.y;
-        this.skillDetonate(x, y, 195, 7, 0xa8ff3d, 8, 210, true);
-      }
-    }
 
   }
 
@@ -5403,6 +6671,7 @@ export class Run {
             if (Math.abs(angleDiff(a, this.barrierAngle)) <= half) {
               this.burstEnemyBullet(b);
               this.releaseEnemyBulletAt(i);
+              this.addSiegePlate(b.x, b.y);
               if (this.barrierHitCd <= 0) {
                 this.barrierHitCd = 0.07;
                 this.audio.clink();
@@ -5474,62 +6743,7 @@ export class Run {
   private updateSpecialAreas(dt: number): void {
     if (this.attackAnimTimer > 0) this.attackAnimTimer -= dt;
 
-    // Phase Veil expiry blast.
-    if (this.veilTimer > 0) {
-      this.veilTimer -= dt;
-      if (this.veilTimer <= 0) {
-        this.veilTimer = 0;
-        this.triggerVeilBurst();
-      }
-    }
-
-    // Hive anchor recall timer + detonation.
-    if (this.anchorTimer > 0) {
-      this.anchorTimer -= dt;
-      if (this.anchorTimer <= 0) {
-        this.anchorTimer = 0;
-        this.triggerAnchorBlast(this.anchorX, this.anchorY, 6);
-      }
-    }
-
-    // Eclipse gravity knot: pulls mobs; bosses convert control into damage.
-    if (this.knotTimer > 0) {
-      this.knotTimer -= dt;
-      const R = 170 * (this.stats.spec === 'a' ? 1.3 : 1);
-      for (const e of this.enemies) {
-        if (!e.active || e.kind === 'dummy' || e.kind === 'echo') continue;
-        const dx = this.knotX - e.x;
-        const dy = this.knotY - e.y;
-        const d = Math.hypot(dx, dy) || 1;
-        if (d >= R + e.r) continue;
-        if (e.isBoss) {
-          this.damageEnemy(e, 0.45 * dt, -dx, -dy, { source: 'skill' }, true);
-        } else {
-          const pull = 260 * (1 - (d / (R + e.r)) * 0.35);
-          const k = Math.min(1, dt * 7);
-          e.vx += ((dx / d) * pull - e.vx) * k * 0.6;
-          e.vy += ((dy / d) * pull - e.vy) * k * 0.6;
-        }
-      }
-      if (this.knotTimer <= 0) {
-        this.knotTimer = 0;
-        this.detonateKnot();
-      }
-    }
-
-    // Bastion Bulwark barrier + collapse blast.
-    if (this.barrierTimer > 0) {
-      this.barrierTimer -= dt;
-      if (this.stats.spec === 'a') {
-        this.barrierAngle = lerpAngle(this.barrierAngle, this.aim, 2.6 * dt);
-      } else {
-        this.barrierAngle = this.aim;
-      }
-      if (this.barrierTimer <= 0) {
-        this.barrierTimer = 0;
-        this.triggerBulwarkBlast(8);
-      }
-    }
+    this.updateSkillCast(dt);
 
     // Bastion Citadel dome.
     if (this.domeActive) {
@@ -6768,13 +7982,7 @@ export class Run {
     this.singActive = false;
     this.skyActive = false;
     this.cloudburstTimer = 0;
-    this.decoy.active = false;
-    this.decoySprite.visible = false;
-    this.veilTimer = 0;
-    this.veilBurstPending = false;
-    this.barrierTimer = 0;
-    this.knotTimer = 0;
-    this.anchorTimer = 0;
+    this.clearSkillState();
     this.dashHitUids.clear();
     this.coreTimer = 0;
     this.coreWarned = false;
@@ -6833,8 +8041,7 @@ export class Run {
       this.playerAlive = false;
       this.playerSprite.visible = false;
       this.playerAura.visible = false;
-      this.decoy.active = false;
-      this.decoySprite.visible = false;
+      this.clearSkillState();
       this.slowTimer = 1.25;
       this.hitstop = Math.max(this.hitstop, 0.08);
       this.shake = Math.max(this.shake, 30);
@@ -7384,7 +8591,15 @@ export class Run {
     const effCd = Math.max(0.01, this.effectiveSkillCd());
     h.skillCooldown = Math.max(0, this.skillCooldown);
     h.skillRatio = clamp(1 - this.skillCooldown / effCd, 0, 1);
-    h.skillReady = this.skillCooldown <= 0;
+    const activeCast = this.skillCast;
+    h.skillActive = activeCast !== null;
+    h.skillActiveRemaining = activeCast ? Math.max(0, activeCast.duration - activeCast.elapsed) : 0;
+    h.skillRelease =
+      activeCast !== null &&
+      activeCast.kind === 'siegeram' &&
+      activeCast.phase === 'active' &&
+      activeCast.elapsed >= 0.25;
+    h.skillReady = this.skillCooldown <= 0 && activeCast === null;
     h.ultimateReady = snap.ultMode === 'infinite' || this.charge >= NOVA_MAX;
     h.coreActive = this.coreTimer > 0;
     h.coreTimer = this.coreTimer;
@@ -7621,6 +8836,324 @@ export class Run {
     }
   }
 
+  private drawJaggedLine(
+    g: Graphics,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    color: number,
+    width: number,
+    alpha: number,
+    segments = 8,
+    amp = 8,
+  ): void {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    g.moveTo(x1, y1);
+    for (let i = 1; i < segments; i++) {
+      const t = i / segments;
+      const wob = (i === 0 ? 0 : Math.sin(i * 12.9898 + this.runTime * 38) * amp) * (0.4 + 0.6 * Math.sin(t * Math.PI));
+      g.lineTo(x1 + dx * t + nx * wob, y1 + dy * t + ny * wob);
+    }
+    g.lineTo(x2, y2);
+    g.stroke({ width, color, alpha });
+  }
+
+  private drawSkillGraphics(): void {
+    const g = this.skillDecoG;
+    g.clear();
+
+    for (const v of this.skillVisuals) {
+      const a = clamp(v.life / Math.max(0.001, v.maxLife), 0, 1);
+      if (v.kind === 'slash') {
+        g.moveTo(v.x, v.y);
+        g.lineTo(v.x2, v.y2);
+        g.stroke({ width: v.width, color: v.color, alpha: a * 0.85 });
+        g.moveTo(v.x, v.y);
+        g.lineTo(v.x2, v.y2);
+        g.stroke({ width: Math.max(1, v.width * 0.35), color: 0xffffff, alpha: a * 0.8 });
+      } else if (v.kind === 'diamond') {
+        const p = 1 - a;
+        const r = Math.max(4, v.width * (0.35 + 0.65 * p));
+        g.moveTo(v.x, v.y - r);
+        g.lineTo(v.x + r, v.y);
+        g.lineTo(v.x, v.y + r);
+        g.lineTo(v.x - r, v.y);
+        g.closePath();
+        g.stroke({ width: 2.4, color: v.color, alpha: a * 0.9 });
+        g.circle(v.x, v.y, Math.max(1.5, r * 0.16));
+        g.fill({ color: 0xffffff, alpha: a * 0.9 });
+      } else if (v.kind === 'arc') {
+        this.drawJaggedLine(g, v.x, v.y, v.x2, v.y2, v.color, v.width + 2.4, a * 0.35, 7, 14);
+        this.drawJaggedLine(g, v.x, v.y, v.x2, v.y2, 0xffffff, v.width * 0.65, a * 0.95, 7, 10);
+        const mx = (v.x + v.x2) / 2;
+        const my = (v.y + v.y2) / 2;
+        const dx = v.x2 - v.x;
+        const dy = v.y2 - v.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const bx = mx - (dy / len) * 42;
+        const by = my + (dx / len) * 42;
+        this.drawJaggedLine(g, mx, my, bx, by, v.color, v.width * 0.7, a * 0.7, 4, 8);
+      } else if (v.kind === 'triCollapse') {
+        const scale = a;
+        const verts = this.arcTriangleVertices(v.x, v.y);
+        const pts = verts.map(([vx, vy]) => [v.x + (vx - v.x) * scale, v.y + (vy - v.y) * scale] as [number, number]);
+        g.moveTo(pts[0][0], pts[0][1]);
+        g.lineTo(pts[1][0], pts[1][1]);
+        g.lineTo(pts[2][0], pts[2][1]);
+        g.closePath();
+        g.stroke({ width: v.width + 2, color: v.color, alpha: a * 0.45 });
+        g.moveTo(pts[0][0], pts[0][1]);
+        g.lineTo(pts[1][0], pts[1][1]);
+        g.lineTo(pts[2][0], pts[2][1]);
+        g.closePath();
+        g.stroke({ width: v.width * 0.55, color: 0xffffff, alpha: a * 0.95 });
+      }
+    }
+
+    if (this.skillMissTimer > 0) {
+      const a = clamp(this.skillMissTimer / 0.24, 0, 1);
+      const x = this.skillMissX;
+      const y = this.skillMissY;
+      g.circle(x, y, 24);
+      g.stroke({ width: 1.5, color: COLORS.violet, alpha: a * 0.7 });
+      for (const ang of [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2]) {
+        g.moveTo(x + Math.cos(ang) * 16, y + Math.sin(ang) * 16);
+        g.lineTo(x + Math.cos(ang) * 28, y + Math.sin(ang) * 28);
+        g.stroke({ width: 1.5, color: COLORS.violet, alpha: a * 0.7 });
+      }
+    }
+
+    const cast = this.skillCast;
+    if (!cast) return;
+    const pulse = 0.5 + 0.5 * Math.sin(this.runTime * 8);
+
+    if (cast.kind === 'starbreaker') {
+      if (cast.phase === 'delay') {
+        const R = 40 + clamp(cast.elapsed / 0.15, 0, 1) * 135;
+        g.circle(cast.x, cast.y, R);
+        g.stroke({ width: 2, color: COLORS.cyan, alpha: 0.55 + pulse * 0.2 });
+      }
+      for (const sh of this.skillShards) {
+        if (!sh.active) continue;
+        const c = Math.cos(sh.angle);
+        const s = Math.sin(sh.angle);
+        const tipX = sh.x + c * 15;
+        const tipY = sh.y + s * 15;
+        const baseX = sh.x - c * 8;
+        const baseY = sh.y - s * 8;
+        const px = -s * 5.5;
+        const py = c * 5.5;
+        g.moveTo(tipX, tipY);
+        g.lineTo(baseX + px, baseY + py);
+        g.lineTo(baseX - px, baseY - py);
+        g.closePath();
+        g.fill({ color: COLORS.cyan, alpha: 0.9 });
+        g.moveTo(tipX, tipY);
+        g.lineTo(baseX, baseY);
+        g.stroke({ width: 1.5, color: 0xffffff, alpha: 0.9 });
+        g.moveTo(baseX, baseY);
+        g.lineTo(baseX - c * 28, baseY - s * 28);
+        g.stroke({ width: 2.2, color: COLORS.cyan, alpha: 0.35 });
+      }
+    } else if (cast.kind === 'flashwire') {
+      const tension = clamp(cast.elapsed / cast.duration, 0, 1);
+      const color = 0xa8ff3d;
+      const alpha = 0.6 + tension * 0.35;
+      const amp = 5 + tension * 9;
+      this.drawJaggedLine(g, cast.x, cast.y, this.px, this.py, color, 4.5, alpha * 0.35, 10, amp * 1.25);
+      this.drawJaggedLine(g, cast.x, cast.y, this.px, this.py, color, 2, alpha * 0.85, 10, amp);
+      this.drawJaggedLine(g, cast.x, cast.y, this.px, this.py, 0xffffff, 1, alpha * 0.9, 10, amp * 0.55);
+      for (const uid of cast.hitUids) {
+        const e = this.enemies.find((v) => v.active && v.uid === uid);
+        if (!e) continue;
+        const r = e.r + 8 + pulse * 2;
+        g.moveTo(e.x, e.y - r);
+        g.lineTo(e.x + r * 0.7, e.y);
+        g.lineTo(e.x, e.y + r);
+        g.lineTo(e.x - r * 0.7, e.y);
+        g.closePath();
+        g.stroke({ width: 1.8, color, alpha: 0.9 });
+      }
+      for (const puid of cast.hitParts) {
+        const p = this.parts.find((v) => v.active && v.uid === puid);
+        if (!p) continue;
+        const r = p.r + 8;
+        g.moveTo(p.x, p.y - r);
+        g.lineTo(p.x + r * 0.7, p.y);
+        g.lineTo(p.x, p.y + r);
+        g.lineTo(p.x - r * 0.7, p.y);
+        g.closePath();
+        g.stroke({ width: 1.8, color, alpha: 0.9 });
+      }
+    } else if (cast.kind === 'siegeram') {
+      const fx = Math.cos(this.barrierAngle);
+      const fy = Math.sin(this.barrierAngle);
+      const sx = -fy;
+      const sy = fx;
+      if (cast.phase === 'active') {
+        const half = (this.barrierHalf * Math.PI) / 180;
+        const halfW = 108 * Math.sin(half);
+        this.strokeDashed(g, this.px - sx * halfW, this.py - sy * halfW, this.px - sx * halfW + fx * 650, this.py - sy * halfW + fy * 650, 0xffc14d, 0.14, 1.2, 12, 10);
+        this.strokeDashed(g, this.px + sx * halfW, this.py + sy * halfW, this.px + sx * halfW + fx * 650, this.py + sy * halfW + fy * 650, 0xffc14d, 0.14, 1.2, 12, 10);
+        const a0 = this.barrierAngle - half;
+        const a1 = this.barrierAngle + half;
+        for (let i = 0; i < 4; i++) {
+          const ang = a0 + ((i + 0.5) / 4) * (a1 - a0);
+          const px = this.px + Math.cos(ang) * 108;
+          const py = this.py + Math.sin(ang) * 108;
+          const lit = i < this.siegePlates;
+          const r = lit ? 11 : 9;
+          g.moveTo(px, py - r);
+          g.lineTo(px + r * 0.86, py - r * 0.5);
+          g.lineTo(px + r * 0.86, py + r * 0.5);
+          g.lineTo(px, py + r);
+          g.lineTo(px - r * 0.86, py + r * 0.5);
+          g.lineTo(px - r * 0.86, py - r * 0.5);
+          g.closePath();
+          if (lit) {
+            g.fill({ color: 0xffd27a, alpha: 0.9 });
+            g.stroke({ width: 1.8, color: 0xffffff, alpha: 0.9 });
+          } else {
+            g.stroke({ width: 1.8, color: 0xffc14d, alpha: 0.45 });
+          }
+        }
+      } else if (cast.phase === 'releasing') {
+        const p = clamp(cast.elapsed / cast.duration, 0, 1);
+        const dist = 650 * p;
+        const half = cast.value;
+        const ox = cast.x;
+        const oy = cast.y;
+        const wfx = Math.cos(cast.angle);
+        const wfy = Math.sin(cast.angle);
+        const wsx = -wfy;
+        const wsy = wfx;
+        const ex = ox + wfx * dist;
+        const ey = oy + wfy * dist;
+        g.moveTo(ox - wsx * half, oy - wsy * half);
+        g.lineTo(ex - wsx * half, ey - wsy * half);
+        g.stroke({ width: 3, color: 0xffc14d, alpha: 0.45 });
+        g.moveTo(ox + wsx * half, oy + wsy * half);
+        g.lineTo(ex + wsx * half, ey + wsy * half);
+        g.stroke({ width: 3, color: 0xffc14d, alpha: 0.45 });
+        const fw = 8;
+        g.moveTo(ex + fw * wfx - wsx * half, ey + fw * wfy - wsy * half);
+        g.lineTo(ex - fw * wfx - wsx * half, ey - fw * wfy - wsy * half);
+        g.lineTo(ex - fw * wfx + wsx * half, ey - fw * wfy + wsy * half);
+        g.lineTo(ex + fw * wfx + wsx * half, ey + fw * wfy + wsy * half);
+        g.closePath();
+        g.fill({ color: 0xffc14d, alpha: 0.3 });
+        g.moveTo(ex + fw * wfx - wsx * half, ey + fw * wfy - wsy * half);
+        g.lineTo(ex - fw * wfx - wsx * half, ey - fw * wfy - wsy * half);
+        g.lineTo(ex - fw * wfx + wsx * half, ey - fw * wfy + wsy * half);
+        g.lineTo(ex + fw * wfx + wsx * half, ey + fw * wfy + wsy * half);
+        g.closePath();
+        g.stroke({ width: 2.4, color: 0xffffff, alpha: 0.9 });
+        for (let i = -1; i <= 1; i++) {
+          const cx = ex + wsx * half * i * 0.55;
+          const cy = ey + wsy * half * i * 0.55;
+          g.circle(cx, cy, 4);
+          g.fill({ color: 0xffffff, alpha: 0.7 });
+        }
+      }
+    } else if (cast.kind === 'deathmark') {
+      const p = clamp(cast.elapsed / cast.duration, 0, 1);
+      const x = cast.lastX;
+      const y = cast.lastY;
+      const r = 40 - p * 20;
+      const c = Math.cos(this.runTime * 1.6);
+      const s = Math.sin(this.runTime * 1.6);
+      for (let i = 0; i < 4; i++) {
+        const a = this.runTime * 1.1 + (i / 4) * TAU;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const px = x + ca * r;
+        const py = y + sa * r;
+        g.moveTo(px, py);
+        g.lineTo(x + ca * (r - 11) - sa * 7, y + sa * (r - 11) + ca * 7);
+        g.stroke({ width: 2, color: COLORS.violet, alpha: 0.85 });
+      }
+      g.moveTo(x - r * 0.9, y);
+      g.lineTo(x + r * 0.9, y);
+      g.moveTo(x, y - r * 0.9);
+      g.lineTo(x, y + r * 0.9);
+      g.stroke({ width: 1.2, color: COLORS.violet, alpha: 0.4 });
+      g.circle(x, y, Math.max(5, 10 - p * 4));
+      g.stroke({ width: 1.4, color: 0xffffff, alpha: 0.5 });
+      void c;
+      void s;
+    } else if (cast.kind === 'arcfoundry') {
+      const color = COLORS.mint;
+      const verts = this.arcTriangleVertices(cast.x, cast.y);
+      for (let i = 0; i < 3; i++) {
+        const v = verts[i];
+        const n = verts[(i + 1) % 3];
+        g.moveTo(v[0], v[1]);
+        g.lineTo(n[0], n[1]);
+        g.stroke({ width: 2, color, alpha: 0.4 });
+      }
+      for (const v of verts) {
+        const r = 10;
+        g.moveTo(v[0], v[1] - r);
+        g.lineTo(v[0] + r * 0.86, v[1] - r * 0.5);
+        g.lineTo(v[0] + r * 0.86, v[1] + r * 0.5);
+        g.lineTo(v[0], v[1] + r);
+        g.lineTo(v[0] - r * 0.86, v[1] + r * 0.5);
+        g.lineTo(v[0] - r * 0.86, v[1] - r * 0.5);
+        g.closePath();
+        g.fill({ color: color, alpha: 0.25 });
+        g.stroke({ width: 2.2, color: 0xffffff, alpha: 0.9 });
+        g.circle(v[0], v[1], 3.2);
+        g.fill({ color: 0xffffff, alpha: 0.9 });
+      }
+    } else if (cast.kind === 'binarycrush') {
+      const color = 0xff4fd8;
+      const p = clamp(cast.elapsed / cast.duration, 0, 1);
+      const off = cast.value * (1 - p);
+      const cx = cast.x;
+      const cy = cast.y;
+      const fx = Math.cos(cast.angle);
+      const fy = Math.sin(cast.angle);
+      const sx = -fy;
+      const sy = fx;
+      const minX = this.bx0 + 2;
+      const minY = this.by0 + 2;
+      const maxX = this.bx1 - 2;
+      const maxY = this.by1 - 2;
+      const drawClipped = (x1: number, y1: number, x2: number, y2: number, col: number, alpha: number, width: number): void => {
+        const cl = this.clipSegmentToRect(x1, y1, x2, y2, minX, minY, maxX, maxY);
+        if (!cl) return;
+        g.moveTo(cl[0], cl[1]);
+        g.lineTo(cl[2], cl[3]);
+        g.stroke({ width, color: col, alpha });
+      };
+      drawClipped(cx - fx * 150, cy - fy * 150, cx + fx * 150, cy + fy * 150, color, 0.35, 7);
+      drawClipped(cx - fx * 150, cy - fy * 150, cx + fx * 150, cy + fy * 150, 0xffffff, 0.85, 1.8);
+      const drawFront = (lateral: number, col: number, alpha: number, width: number): void => {
+        const points: Array<[number, number]> = [];
+        for (let i = 0; i <= 12; i++) {
+          const t = -150 + (i / 12) * 300;
+          const bow = 16 * (1 - (t / 150) * (t / 150));
+          const lat = Math.sign(lateral) * (Math.abs(lateral) + bow);
+          points.push([cx + fx * t + sx * lat, cy + fy * t + sy * lat]);
+        }
+        for (let i = 0; i < points.length - 1; i++) {
+          drawClipped(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1], col, alpha, width);
+        }
+      };
+      for (const sgn of [-1, 1]) {
+        drawFront(sgn * (off + 26), color, 0.16, 3);
+        drawFront(sgn * (off + 12), color, 0.28, 4);
+        drawFront(sgn * off, color, 0.9, 6);
+        drawFront(sgn * off, 0xffffff, 0.65, 1.6);
+      }
+    }
+  }
+
   private syncSprites(): void {
     const ship = this.playerSprite;
     const showPlayer = this.playerAlive && this.phase !== 'ended';
@@ -7675,6 +9208,7 @@ export class Run {
     const warn = this.warnG;
     ground.clear();
     warn.clear();
+    this.drawSkillGraphics();
     const pulse = 0.5 + 0.5 * Math.sin(this.runTime * 8);
 
     // Link nodes.
@@ -7915,13 +9449,6 @@ export class Run {
         warn.circle(this.singX, this.singY, this.singRadius);
         warn.fill({ color: this.stats.primaryColor, alpha: 0.09 });
       }
-      if (this.knotTimer > 0) {
-        const kr = 170 * (this.stats.spec === 'a' ? 1.3 : 1);
-        this.strokeCircle(warn, this.knotX, this.knotY, kr, 0xff4fd8, 0.55, 2);
-      }
-      if (this.anchorTimer > 0) {
-        this.strokeCircle(ground, this.anchorX, this.anchorY, 62, this.stats.primaryColor, 0.6, 2);
-      }
       if (this.skyActive) {
         for (const sw of this.skySweeps) {
           const ex = sw.x + Math.cos(sw.angle) * (sw.maxDist + 200);
@@ -7937,6 +9464,7 @@ export class Run {
   private resolveCollisions(_dt: number): void {
     const hitR = HIT_R;
     const alive = this.phase === 'active';
+    let pendingDeathFinish: SkillCastState | null = null;
 
     // Player bullets vs ice, boss parts, enemies.
     for (let bi = this.bullets.length - 1; bi >= 0; bi--) {
@@ -7970,7 +9498,19 @@ export class Run {
         const rr = p.r + b.r;
         if (dx * dx + dy * dy > rr * rr) continue;
         this.fx.hitSpark(b.x, b.y, p.type === 'mirror' ? 0xe8fbff : 0xffb14d, Math.atan2(b.vy, b.vx) + Math.PI);
+        const markCast = this.skillCast;
+        const markPart =
+          b.source === 'primary' &&
+          markCast !== null &&
+          markCast.kind === 'deathmark' &&
+          markCast.targetPart === p &&
+          markCast.targetPartUid === p.uid;
+        if (markPart && markCast) {
+          markCast.lastX = p.x;
+          markCast.lastY = p.y;
+        }
         this.damagePart(p, b.dmg, { source: b.source, castId: b.castId });
+        if (markPart && markCast) pendingDeathFinish = markCast;
         if (b.pierce > 0) {
           b.pierce--;
         } else {
@@ -8009,12 +9549,24 @@ export class Run {
         const isEcho = e.kind === 'echo';
         const ctx: DamageCtx = { source: b.source, castId: b.castId, noResonance: b.bonusShot };
         const ang = Math.atan2(b.vy, b.vx);
+        const enemyMarkCast = this.skillCast;
+        const markEnemy =
+          b.source === 'primary' &&
+          enemyMarkCast !== null &&
+          enemyMarkCast.kind === 'deathmark' &&
+          enemyMarkCast.targetEnemy === e &&
+          enemyMarkCast.targetUid === e.uid;
+        if (markEnemy && enemyMarkCast) {
+          enemyMarkCast.lastX = e.x;
+          enemyMarkCast.lastY = e.y;
+        }
         this.fx.hitSpark(b.x, b.y, e.color, ang + Math.PI);
         if (b.mark && !isEcho && e.kind !== 'dummy') {
           this.hiveFocusUid = eUid;
           this.hiveFocusTimer = 2;
         }
         this.damageEnemy(e, b.dmg, dx, dy, ctx, false);
+        if (markEnemy && enemyMarkCast) pendingDeathFinish = enemyMarkCast;
         if (b.tex === 'orb' && !isEcho) this.orbImpactFx(b);
 
         if (b.fork && !b.forked && !isEcho) {
@@ -8093,6 +9645,7 @@ export class Run {
       }
       void consumed;
     }
+    if (pendingDeathFinish) this.finishDeathmark(pendingDeathFinish);
 
     // Enemy bullets vs ice and player.
     for (let i = this.enemyBullets.length - 1; i >= 0; i--) {

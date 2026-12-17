@@ -1,4 +1,4 @@
-import { Application, Container, Sprite } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import type { AudioEngine } from '../audio';
 import type { Input } from '../input';
 import { Background } from '../background';
@@ -51,6 +51,9 @@ export class App {
   readonly previewLayer = new Container();
   private readonly previewShip: Sprite;
   private readonly previewFlame: Sprite;
+  private readonly previewSkillG = new Graphics();
+  private readonly previewTargetLayer = new Container();
+  private readonly previewTargets: Sprite[] = [];
   private previewEl: HTMLElement | null = null;
   private previewShipId: ShipId = 'vanguard';
   private previewPaint = 'stock';
@@ -116,7 +119,23 @@ export class App {
     this.previewFlame.visible = false;
     this.previewShip = new Sprite(textures.ship);
     this.previewShip.anchor.set(0.5);
-    this.previewLayer.addChild(this.previewFlame, this.previewShip);
+    const targetDefs: Array<[Texture, number]> = [
+      [textures.grunt, 0xff3b7d],
+      [textures.darter, 0xffb02e],
+      [textures.shooter, 0xb266ff],
+      [textures.tank, 0x2ee6a6],
+      [textures.mirror, 0x7fdcff],
+      [textures.leech, 0xc77dff],
+    ];
+    for (const [tex, tint] of targetDefs) {
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5);
+      sp.tint = tint;
+      sp.visible = false;
+      this.previewTargets.push(sp);
+      this.previewTargetLayer.addChild(sp);
+    }
+    this.previewLayer.addChild(this.previewTargetLayer, this.previewFlame, this.previewShip, this.previewSkillG);
     this.previewLayer.visible = false;
 
     // DOM roots (built in index.html).
@@ -467,6 +486,8 @@ export class App {
     this.previewEl = null;
     this.previewLayer.visible = false;
     this.previewFlame.visible = false;
+    this.previewSkillG.clear();
+    for (const s of this.previewTargets) s.visible = false;
   }
 
   setPreview(shipId: ShipId, paintId: string, el: HTMLElement, opts: PreviewOpts = {}): void {
@@ -484,12 +505,395 @@ export class App {
     this.previewFlame.tint = col.accent;
   }
 
+  private drawPreviewSkill(shipId: ShipId, cx: number, cy: number, fit: number, t: number, scale: number, locked: boolean): void {
+    const g = this.previewSkillG;
+    g.clear();
+    const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
+    const smooth = (v: number): number => v * v * (3 - 2 * v);
+    const duration = shipId === 'hive' ? 4.5 : shipId === 'bastion' ? 3.6 : 2.8;
+    const p = (t % duration) / duration;
+    const dim = (locked ? 0.72 : 1) * smooth(clamp01(Math.min(p, 1 - p) / 0.08));
+    g.alpha = this.previewTargetLayer.alpha = dim;
+    for (const s of this.previewTargets) s.visible = false;
+    const setTarget = (idx: number, ox: number, oy: number, visible: boolean, alpha: number): void => {
+      const s = this.previewTargets[idx];
+      s.visible = visible;
+      if (visible) {
+        s.position.set(cx + ox * fit, cy + oy * fit);
+        s.scale.set(scale * (idx === 3 ? 0.26 : 0.36));
+        s.alpha = alpha;
+      }
+    };
+    const line = (x1: number, y1: number, x2: number, y2: number, color: number, alpha: number, width: number): void => {
+      g.moveTo(x1, y1);
+      g.lineTo(x2, y2);
+      g.stroke({ width, color, alpha });
+    };
+    const diamond = (x: number, y: number, r: number, color: number, alpha: number, filled = false): void => {
+      g.moveTo(x, y - r);
+      g.lineTo(x + r * 0.72, y);
+      g.lineTo(x, y + r);
+      g.lineTo(x - r * 0.72, y);
+      g.closePath();
+      if (filled) g.fill({ color, alpha: alpha * 0.75 });
+      g.stroke({ width: 2, color, alpha });
+    };
+    const impact = (x: number, y: number, age: number, color: number): void => {
+      if (age < 0 || age >= 1) return;
+      const r = fit * (0.02 + age * 0.09);
+      g.circle(x, y, r).stroke({ width: 2, color, alpha: 1 - age });
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3 + 0.3;
+        const dx = Math.cos(a) * r;
+        const dy = Math.sin(a) * r;
+        line(x + dx * 0.65, y + dy * 0.65, x + dx * 1.4, y + dy * 1.4, 0xffffff, 1 - age, 1.6);
+      }
+    };
+
+    if (shipId === 'vanguard') {
+      const color = 0x5df2ff;
+      this.previewShip.position.set(cx, cy);
+      const burst = clamp01((p - 0.1) / 0.15);
+      if (burst > 0 && burst < 1) {
+        g.circle(cx, cy, fit * 0.28 * burst).stroke({ width: 3, color, alpha: 1 - burst });
+        g.circle(cx, cy, fit * 0.21 * burst).stroke({ width: 2, color: 0xffffff, alpha: 1 - burst });
+      }
+      // Eight launch directions converge on five targets, with staggered second hits.
+      for (let k = 0; k < 8; k++) {
+        const i = k % 5;
+        const a = (i + 0.75) * Math.PI * 2 / 5;
+        const dx = Math.cos(a) * fit * 0.45;
+        const dy = Math.sin(a) * fit * 0.34;
+        const start = 0.16 + k * 0.032;
+        const h = clamp01((p - start) / 0.28);
+        const age = (p - start - 0.28) / 0.14;
+        if (h > 0 && h < 1) {
+          const bend = Math.sin(h * Math.PI) * (k < 5 ? 0.24 : -0.35);
+          const x = cx + dx * h - dy * bend;
+          const y = cy + dy * h + dx * bend;
+          const q = Math.max(0, h - 0.15);
+          const tail = Math.sin(q * Math.PI) * (k < 5 ? 0.24 : -0.35);
+          line(cx + dx * q - dy * tail, cy + dy * q + dx * tail, x, y, color, 0.85, 2);
+          diamond(x, y, fit * 0.025, color, 1, true);
+        }
+        impact(cx + dx, cy + dy, age, color);
+        if (k >= 3) {
+          const fade = clamp01(1 - age * 2);
+          setTarget(i, dx / fit, dy / fit, fade > 0, fade);
+        }
+      }
+    } else if (shipId === 'kestrel') {
+      const color = 0xa8ff3d;
+      const move = smooth(clamp01((p - 0.1) / 0.5));
+      const turn = smooth(clamp01((p - 0.69) / 0.31));
+      const decX = cx - fit * 0.38;
+      const decY = cy + fit * 0.06;
+      const sx = decX + (move - turn) * fit * 0.76;
+      const sy = decY - Math.sin(turn * Math.PI) * fit * 0.32;
+      this.previewShip.position.set(sx, sy);
+      this.previewShip.rotation = Math.PI / 2 - turn * Math.PI * 2;
+      const wireT = clamp01((p - 0.1) / 0.54);
+      if (wireT > 0 && wireT < 1) {
+        g.moveTo(decX + fit * 0.09, decY)
+          .lineTo(decX - fit * 0.06, decY - fit * 0.09)
+          .lineTo(decX - fit * 0.03, decY)
+          .lineTo(decX - fit * 0.06, decY + fit * 0.09)
+          .closePath().stroke({ width: 2, color, alpha: 0.7 });
+      }
+      const targets = [-0.02, 0.13, -0.03, 0.14, -0.02];
+      if (wireT > 0 && wireT < 1) {
+        const segs = 9;
+        const dx = sx - decX;
+        const dy = sy - decY;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        const amp = 4 + wireT * 10;
+        for (let pass = 0; pass < 2; pass++) {
+          g.moveTo(decX, decY);
+          for (let i = 1; i < segs; i++) {
+            const f = i / segs;
+            const wob = Math.sin(i * 9.3 + t * 26) * amp * Math.sin(f * Math.PI);
+            g.lineTo(decX + dx * f + nx * wob, decY + dy * f + ny * wob);
+          }
+          g.lineTo(sx, sy);
+          g.stroke({ width: pass === 0 ? 4 : 1.5, color: pass === 0 ? color : 0xffffff, alpha: pass === 0 ? 0.55 : 0.85 });
+        }
+      }
+      for (let i = 0; i < 5; i++) {
+        const ox = -0.24 + i * 0.12;
+        const oy = targets[i];
+        const crossed = sx >= cx + ox * fit;
+        const age = (p - 0.64 - i * 0.015) / 0.13;
+        const fade = clamp01(1 - age * 2);
+        setTarget(i, ox, oy, fade > 0, fade);
+        if (crossed && age < 0) diamond(cx + ox * fit, cy + oy * fit, fit * 0.045, color, 0.9);
+        impact(cx + ox * fit, cy + oy * fit, age, color);
+      }
+      impact(decX, decY, (p - 0.64) / 0.14, color);
+    } else if (shipId === 'bastion') {
+      const color = 0xffc14d;
+      const sy = cy + fit * 0.22;
+      this.previewShip.position.set(cx, sy);
+      this.previewShip.rotation = 0;
+      const r = fit * 0.17;
+      const half = (64 * Math.PI) / 180;
+      const a0 = -Math.PI / 2 - half;
+      const a1 = -Math.PI / 2 + half;
+      const launched = clamp01((p - 0.56) / 0.25);
+      const frontY = sy - r - launched * fit * 0.42;
+      const flatten = smooth(clamp01(launched * 5));
+      const lit = Math.floor(clamp01((p - 0.15) / 0.36) * 4 + 0.001);
+      g.alpha *= clamp01((0.91 - p) / 0.1);
+      if (p < 0.56) {
+        g.moveTo(cx + Math.cos(a0) * r, sy + Math.sin(a0) * r);
+        g.arc(cx, sy, r, a0, a1);
+        g.stroke({ width: 4, color, alpha: 0.85 });
+        g.moveTo(cx + Math.cos(a0) * (r - 12), sy + Math.sin(a0) * (r - 12));
+        g.arc(cx, sy, r - 12, a0, a1);
+        g.stroke({ width: 1.5, color: 0xffffff, alpha: 0.45 });
+      }
+      for (let i = 0; i < 4; i++) {
+        const ang = a0 + ((i + 0.5) / 4) * (a1 - a0);
+        const px = cx + Math.cos(ang) * r;
+        const py = frontY + r * (1 + Math.sin(ang)) * (1 - flatten);
+        const on = i < lit;
+        g.moveTo(px, py - 7);
+        g.lineTo(px + 6, py - 3.5);
+        g.lineTo(px + 6, py + 3.5);
+        g.lineTo(px, py + 7);
+        g.lineTo(px - 6, py + 3.5);
+        g.lineTo(px - 6, py - 3.5);
+        g.closePath();
+        if (on) g.fill({ color: 0xffd27a, alpha: 0.9 });
+        g.stroke({ width: 1.8, color: on ? 0xffffff : color, alpha: on ? 0.9 : 0.45 });
+      }
+      if (p < 0.56) {
+        for (let i = 0; i < 4; i++) {
+          const ang = a0 + ((i + 0.5) / 4) * (a1 - a0);
+          const bx = cx + Math.cos(ang) * r;
+          const prog = clamp01((p - 0.08 - i * 0.09) / 0.16);
+          const by = sy + Math.sin(ang) * r - 10 - (1 - prog) * fit * 0.36;
+          if (prog > 0 && prog < 1) {
+            line(bx, by - 10, bx, by + 10, 0xff6a6a, 0.9, 3);
+            g.circle(bx, by + 10, 3);
+            g.fill({ color: 0xffffff, alpha: 0.9 });
+          }
+        }
+      } else {
+        const halfW = r * Math.sin(half);
+        line(cx - halfW, sy - r, cx - halfW, frontY, color, 0.4, 3);
+        line(cx + halfW, sy - r, cx + halfW, frontY, color, 0.4, 3);
+        g.moveTo(cx - halfW, frontY - 8);
+        g.lineTo(cx + halfW, frontY - 8);
+        g.lineTo(cx + halfW, frontY + 8);
+        g.lineTo(cx - halfW, frontY + 8);
+        g.closePath();
+        g.fill({ color, alpha: 0.28 });
+        g.stroke({ width: 2.5, color: 0xffffff, alpha: 0.9 });
+      }
+      for (let i = 0; i < 3; i++) {
+        const ty = sy - fit * (0.27 + i * 0.13);
+        const age = (ty - frontY) / (fit * 0.13);
+        const alpha = clamp01(1 - age * 2.5);
+        setTarget(i, -0.11 + i * 0.11, (ty - cy) / fit, alpha > 0, alpha);
+        impact(cx + (-0.11 + i * 0.11) * fit, ty, age, color);
+      }
+    } else if (shipId === 'specter') {
+      const color = 0xb06bff;
+      const shipX = cx - fit * 0.23;
+      const shipY = cy + fit * 0.1;
+      this.previewShip.position.set(shipX, shipY);
+      this.previewShip.rotation = Math.atan2(cy - shipY, cx + fit * 0.08 - shipX) + Math.PI / 2;
+      const tx = cx + fit * 0.1;
+      const ty = cy;
+      const fold = clamp01(p / 0.42);
+      const cut = clamp01((p - 0.4) / 0.12);
+      const fade = p > 0.62 ? clamp01(1 - (p - 0.62) / 0.25) : 1;
+      setTarget(1, 0.1, 0, fade > 0.04, fade * (p > 0.42 ? 0.75 : 1));
+      setTarget(0, 0.32, -0.16, fade > 0.04, fade * (p > 0.46 ? 0.6 : 1));
+      setTarget(2, -0.08, -0.24, fade > 0.04, fade * (p > 0.46 ? 0.6 : 1));
+      setTarget(3, 0.3, 0.2, fade > 0.04, fade * (p > 0.5 ? 0.6 : 1));
+      if (p < 0.45) {
+        const r = fit * (0.14 - 0.065 * fold);
+        for (let i = 0; i < 4; i++) {
+          const a = t * 1.5 + (i / 4) * Math.PI * 2;
+          const px = tx + Math.cos(a) * r;
+          const py = ty + Math.sin(a) * r;
+          line(px, py, tx + Math.cos(a) * (r - 9), ty + Math.sin(a) * (r - 9), color, 0.9, 2);
+        }
+        g.circle(tx, ty, r * 0.4);
+        g.stroke({ width: 1.5, color: 0xffffff, alpha: 0.5 });
+      }
+      if (cut > 0) {
+        g.alpha *= clamp01((0.8 - p) / 0.26);
+        const L = fit * 0.34 * smooth(cut);
+        for (const a of [-Math.PI / 4, Math.PI / 4]) {
+          line(tx - Math.cos(a) * L, ty - Math.sin(a) * L, tx + Math.cos(a) * L, ty + Math.sin(a) * L, color, 0.9, 5);
+          line(tx - Math.cos(a) * L, ty - Math.sin(a) * L, tx + Math.cos(a) * L, ty + Math.sin(a) * L, 0xffffff, 0.85, 2);
+        }
+        const flash = clamp01((p - 0.4) / 0.16);
+        if (flash < 1) {
+          g.circle(tx, ty, fit * 0.05 + fit * 0.22 * flash);
+          g.stroke({ width: 2.5, color, alpha: (1 - flash) * 0.8 });
+        }
+      }
+    } else if (shipId === 'hive') {
+      const color = 0x39f5b3;
+      this.previewShip.position.set(cx - fit * 0.31, cy + fit * 0.14);
+      this.previewShip.rotation = 1.25;
+      const tx = cx + fit * 0.14;
+      const ty = cy + fit * 0.04;
+      const R = fit * 0.34;
+      const shr = p > 0.78 ? clamp01(1 - (p - 0.78) / 0.16) : 1;
+      const verts: Array<[number, number]> = [
+        [tx + Math.cos(-Math.PI / 2) * R * shr, ty + Math.sin(-Math.PI / 2) * R * shr],
+        [tx + Math.cos(Math.PI / 6) * R * shr, ty + Math.sin(Math.PI / 6) * R * shr],
+        [tx + Math.cos((5 * Math.PI) / 6) * R * shr, ty + Math.sin((5 * Math.PI) / 6) * R * shr],
+      ];
+      const drop = smooth(clamp01(p / 0.14));
+      for (let i = 0; i < 3; i++) {
+        const vx = tx + (verts[i][0] - tx) * drop;
+        const vy = ty + (verts[i][1] - ty) * drop;
+        verts[i] = [vx, vy];
+      }
+      g.moveTo(verts[0][0], verts[0][1]);
+      g.lineTo(verts[1][0], verts[1][1]);
+      g.lineTo(verts[2][0], verts[2][1]);
+      g.closePath();
+      g.stroke({ width: 2, color, alpha: 0.5 * drop });
+      for (const [vx, vy] of verts) {
+        diamond(vx, vy, fit * 0.038, color, 0.95 * drop, true);
+        g.circle(vx, vy, 3);
+        g.fill({ color: 0xffffff, alpha: 0.9 * drop });
+      }
+      const targetPos: Array<[number, number]> = [
+        [-0.14, 0.09],
+        [0, -0.16],
+        [0.14, 0.09],
+        [0, 0.02],
+      ];
+      const pulseIdx = p < 0.2 ? -1 : p < 0.42 ? 0 : p < 0.64 ? 1 : 2;
+      const final = p >= 0.78;
+      for (let i = 0; i < 4; i++) {
+        const [ox, oy] = targetPos[i];
+        const px = tx + ox * fit;
+        const py = ty + oy * fit;
+        const hitFilter = final ? 1 - shr : pulseIdx >= 0 && i <= pulseIdx + 1 ? 1 - clamp01(((pulseIdx === 0 ? p : pulseIdx === 1 ? p - 0.2 : p - 0.4) % 0.22) / 0.2) : 1;
+        const faded = 1 - clamp01((p - 0.78) / 0.18);
+        setTarget(i, (px - cx) / fit, (py - cy) / fit, faded > 0.05, faded * (0.75 + 0.25 * hitFilter));
+        if (drop > 0.7 && !final) {
+          const beat = p % 0.22;
+          if (beat < 0.09) {
+            const v = verts[i % 3];
+            this.drawPreviewArc(g, v[0], v[1], px, py, color, (1 - beat / 0.09) * 0.95);
+          }
+        }
+      }
+      if (final) {
+        const q = clamp01((p - 0.78) / 0.16);
+        g.circle(tx, ty, fit * 0.08 * (1 - q) + 6);
+        g.fill({ color: 0xffffff, alpha: 0.8 * (1 - q) });
+      }
+    } else if (shipId === 'eclipse') {
+      const color = 0xff4fd8;
+      const sy = cy + fit * 0.29;
+      this.previewShip.position.set(cx, sy);
+      this.previewShip.rotation = 0;
+      const tx = cx;
+      const ty = cy - fit * 0.115;
+      const halfLen = fit * 0.255;
+      const sweep = smooth(clamp01((p - 0.08) / 0.48));
+      const off = fit * 0.32 * (1 - sweep);
+      const doneT = clamp01((p - 0.56) / 0.1);
+      if (p < 0.58) {
+        line(tx, ty - halfLen, tx, ty + halfLen, color, 0.5, 4);
+        line(tx, ty - halfLen, tx, ty + halfLen, 0xffffff, 0.7, 1.5);
+        for (const sgn of [-1, 1]) {
+          for (let pass = 0; pass < 3; pass++) {
+            const ox = sgn * (off + pass * 9);
+            const pts: Array<[number, number]> = [];
+            for (let i = 0; i <= 8; i++) {
+              const u = -halfLen + (i / 8) * halfLen * 2;
+              const bow = 12 * (1 - (u / halfLen) * (u / halfLen));
+              pts.push([tx + ox + sgn * bow, ty + u]);
+            }
+            g.moveTo(pts[0][0], pts[0][1]);
+            for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+            g.stroke({
+              width: pass === 0 ? 5 : pass === 1 ? 3 : 1.5,
+              color: pass === 2 ? 0xffffff : color,
+              alpha: (pass === 0 ? 0.85 : pass === 1 ? 0.28 : 0.5) * (1 - pass * 0.15),
+            });
+          }
+        }
+      } else {
+        const q = clamp01((p - 0.58) / 0.2);
+        line(tx, ty - halfLen, tx, ty + halfLen, color, (1 - q) * 0.6, 12);
+        line(tx, ty - halfLen, tx, ty + halfLen, 0xffffff, (1 - q) * 0.95, 4);
+      }
+      const tpos: Array<[number, number]> = [
+        [0, -0.21],
+        [0.15, -0.07],
+        [-0.13, 0.07],
+        [0.22, 0.21],
+      ];
+      for (let i = 0; i < 4; i++) {
+        const [ox0, oy0] = tpos[i];
+        const ox = Math.sign(ox0) * Math.min(Math.abs(ox0), off / fit);
+        const oy = oy0;
+        const px = tx + ox * fit;
+        const py = ty + oy * fit;
+        const fade = p > 0.58 ? clamp01(1 - (p - 0.58) / 0.22) : 1;
+        setTarget(i, (px - cx) / fit, (py - cy) / fit, fade > 0.05, fade);
+        if (doneT > 0 && fade > 0.05) {
+          diamond(px, py, fit * 0.045 * (0.5 + doneT), color, (1 - doneT) * 0.9);
+        }
+      }
+      if (p > 0.58 && p < 0.86) {
+        const q = clamp01((p - 0.58) / 0.14);
+        for (let k = 0; k < 12; k++) {
+          const oy = ty + (k % 6 - 2.5) * fit * 0.08;
+          const dir = k % 2 === 0 ? 1 : -1;
+          const x1 = tx + dir * (8 + q * fit * 0.25);
+          line(tx + dir * 5, oy, x1, oy + (k % 3 - 1) * 6, k % 3 === 0 ? 0xffffff : color, (1 - q) * 0.8, 2);
+        }
+      }
+    }
+  }
+
+  private drawPreviewArc(
+    g: Graphics,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    color: number,
+    alpha: number,
+  ): void {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    g.moveTo(x1, y1);
+    for (let i = 1; i < 6; i++) {
+      const f = i / 6;
+      const wob = Math.sin(i * 11.3 + this.menuTime * 30) * 7 * Math.sin(f * Math.PI);
+      g.lineTo(x1 + dx * f + nx * wob, y1 + dy * f + ny * wob);
+    }
+    g.lineTo(x2, y2);
+    g.stroke({ width: 2.4, color, alpha });
+  }
+
   private updatePreview(dt: number): void {
     if (!this.previewEl || !this.previewLayer.visible) return;
     const rect = this.previewEl.getBoundingClientRect();
     if (rect.width < 4 || rect.height < 4) {
       this.previewShip.visible = false;
       this.previewFlame.visible = false;
+      this.previewSkillG.clear();
+      for (const s of this.previewTargets) s.visible = false;
       return;
     }
     const ship = SHIPS[this.previewShipId];
@@ -497,11 +901,17 @@ export class App {
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     const fit = Math.min(rect.width, rect.height);
-    const scale = Math.max(0.5, (fit * 0.62) / 128);
+    const scale = Math.max(0.5, (fit * (this.previewDemo ? 0.5 : 0.62)) / 128);
     this.previewShip.visible = true;
     this.previewShip.position.set(cx, cy + Math.sin(t * 1.3) * fit * 0.03);
     this.previewShip.rotation = Math.sin(t * 0.45) * 0.06;
     this.previewShip.scale.set(scale);
+    if (this.previewDemo) {
+      this.drawPreviewSkill(ship.id, cx, cy - fit * 0.055, fit, t, scale, this.previewLocked);
+    } else {
+      this.previewSkillG.clear();
+      for (const s of this.previewTargets) s.visible = false;
+    }
 
     // Texture noses point up. Transform the exhaust offset with the final demo pose.
     const { x, y, rotation } = this.previewShip;

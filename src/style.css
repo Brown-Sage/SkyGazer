@@ -3416,6 +3416,21 @@ select.input {
   border-color: var(--cyan);
 }
 
+.slot.active {
+  border-color: rgba(255, 193, 77, 0.65);
+  box-shadow: 0 0 18px rgba(255, 193, 77, 0.14);
+}
+
+.slot.active .slot-cd {
+  color: var(--amber);
+}
+
+.slot.release .slot-key {
+  color: #161006;
+  background: var(--amber);
+  border-color: var(--amber);
+}
+
 .slot-ready {
   position: absolute;
   top: 8px;

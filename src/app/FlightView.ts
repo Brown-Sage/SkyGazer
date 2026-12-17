@@ -2,6 +2,7 @@ import type { AudioEngine } from '../audio';
 import type { Input } from '../input';
 import type { ProfileService } from '../profile/profile';
 import { SHIPS } from '../content/ships';
+import { keyLabel } from '../content/controls';
 import type { DraftOptionView, LaunchSnapshot } from '../run/types';
 import type { Run, FrameInput, RunEvent, GateView } from '../run/engine';
 import type { FlightRequest } from '../run/planner';
@@ -234,6 +235,10 @@ export class FlightView {
     });
     this.hudRefs.root = root;
     this.hudRoot.append(root);
+    const binds = this.profile.data.settings.bindings;
+    setText(this.hudRefs.dashKey as HTMLElement, keyLabel(binds.dash));
+    setText(this.hudRefs.skillKey as HTMLElement, keyLabel(binds.skill));
+    setText(this.hudRefs.ultKey as HTMLElement, keyLabel(binds.ult));
     const pauseBtn = this.hudRefs.pauseBtn as HTMLButtonElement;
     pauseBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -468,9 +473,14 @@ export class FlightView {
     setCls(this.hudRoot, 'critical', !h.classic && h.hp === 1 && !h.invulnerable);
     setText(r.skillName as HTMLElement, h.skillName.toUpperCase());
     setScale(r.skillFill as HTMLElement, h.skillRatio);
-    setCls(r.skillSlot as HTMLElement, 'ready', h.skillReady);
+    setCls(r.skillSlot as HTMLElement, 'ready', h.skillReady && !h.skillActive);
+    setCls(r.skillSlot as HTMLElement, 'active', h.skillActive);
+    setCls(r.skillSlot as HTMLElement, 'release', h.skillRelease);
+    const skillBind = keyLabel(this.profile.data.settings.bindings.skill);
+    setText(r.skillKey as HTMLElement, h.skillRelease ? `${skillBind} · RELEASE` : skillBind);
     const cdEl = r.skillCd as HTMLElement;
-    if (h.skillReady) setText(cdEl, 'READY');
+    if (h.skillActive) setText(cdEl, `${h.skillActiveRemaining.toFixed(1)}s`);
+    else if (h.skillReady) setText(cdEl, 'READY');
     else setText(cdEl, `${h.skillCooldown.toFixed(1)}s`);
     setText(r.ultName as HTMLElement, h.ultName.toUpperCase());
     setScale(r.ultFill as HTMLElement, h.nova / 100);

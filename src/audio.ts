@@ -370,6 +370,104 @@ export class AudioEngine {
     this.noise(this.sfxBus, 0.12, 0.04, 'bandpass', 1400, 3200, 0, 1.4);
   }
 
+  skillStarbreaker(): void {
+    if (!this.ensure() || this.muted) return;
+    this.tone(this.sfxBus, 135, 52, 0.17, 'sine', 0.14);
+    this.noise(this.sfxBus, 0.12, 0.05, 'lowpass', 900, 180, 0, 0.7);
+    [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, i) => {
+      this.tone(this.sfxBus, f, f * 1.02, 0.17, 'triangle', 0.034, 0.15 + i * 0.032, 0.004);
+    });
+  }
+
+  skillFlashwire(): void {
+    if (!this.ensure() || this.muted) return;
+    this.tone(this.sfxBus, 210, 1240, 0.9, 'sawtooth', 0.022, 0, 0.09);
+    this.noise(this.sfxBus, 0.3, 0.04, 'bandpass', 500, 2400, 0, 1.6);
+  }
+
+  skillFlashwireSnap(): void {
+    if (!this.ensure() || this.muted) return;
+    this.noise(this.sfxBus, 0.075, 0.15, 'highpass', 5200, 1700, 0, 0.8);
+    this.tone(this.sfxBus, 1480, 250, 0.18, 'square', 0.045, 0.11, 0.004);
+    this.tone(this.sfxBus, 900, 430, 0.2, 'triangle', 0.045, 0.11);
+    this.noise(this.sfxBus, 0.12, 0.05, 'bandpass', 1600, 700, 0.16, 1.2);
+  }
+
+  skillSiegeRam(): void {
+    if (!this.ensure() || this.muted) return;
+    [392, 523.25, 392, 659.25].forEach((f, i) => {
+      this.tone(this.sfxBus, f, f * 0.92, 0.09, 'square', 0.026, i * 0.055, 0.003);
+    });
+    this.tone(this.sfxBus, 220, 95, 0.16, 'triangle', 0.085, 0.03);
+    this.noise(this.sfxBus, 0.18, 0.075, 'bandpass', 1700, 520, 0.03, 1.8);
+    this.tone(this.sfxBus, 138, 46, 0.22, 'sine', 0.12, 0.06);
+  }
+
+  skillSiegePlate(): void {
+    if (!this.ensure() || this.muted) return;
+    this.tone(this.sfxBus, 1180, 900, 0.075, 'triangle', 0.042);
+    this.noise(this.sfxBus, 0.045, 0.028, 'highpass', 2800, 4400, 0, 0.8);
+  }
+
+  skillSiegeWallRelease(): void {
+    if (!this.ensure() || this.muted) return;
+    this.noise(this.sfxBus, 0.36, 0.085, 'bandpass', 650, 2700, 0, 1.2);
+    this.tone(this.sfxBus, 300, 66, 0.34, 'sawtooth', 0.055);
+    this.tone(this.sfxBus, 145, 46, 0.26, 'sine', 0.11, 0.02);
+  }
+
+  skillDeathmark(): void {
+    if (!this.ensure() || this.muted) return;
+    this.tone(this.sfxBus, 780, 520, 0.16, 'sine', 0.035);
+    this.noise(this.sfxBus, 0.2, 0.022, 'lowpass', 700, 260, 0, 0.7);
+  }
+
+  skillDeathmarkFinish(): void {
+    if (!this.ensure() || this.muted) return;
+    this.noise(this.sfxBus, 0.055, 0.15, 'highpass', 4600, 2500, 0, 0.8);
+    this.noise(this.sfxBus, 0.06, 0.16, 'highpass', 5400, 3000, 0.075, 0.8);
+    this.tone(this.sfxBus, 1260, 680, 0.12, 'triangle', 0.04, 0, 0.003);
+    this.tone(this.sfxBus, 980, 520, 0.14, 'triangle', 0.04, 0.075, 0.003);
+    this.tone(this.sfxBus, 150, 42, 0.22, 'sine', 0.11, 0.075);
+  }
+
+  skillArcFoundry(): void {
+    if (!this.ensure() || this.muted) return;
+    [220, 293.66, 349.23].forEach((f, i) => {
+      this.tone(this.sfxBus, f, f * 0.82, 0.13, 'triangle', 0.06, i * 0.07, 0.003);
+      this.noise(this.sfxBus, 0.05, 0.025, 'bandpass', 1400, 700, i * 0.07, 1.4);
+    });
+    this.tone(this.sfxBus, 440, 432, 0.28, 'sine', 0.022, 0.2, 0.05);
+  }
+
+  skillArcFoundryPulse(): void {
+    if (!this.ensure() || this.muted) return;
+    this.noise(this.sfxBus, 0.065, 0.07, 'bandpass', 3200, 1100, 0, 3);
+    this.tone(this.sfxBus, 1800, 1050, 0.06, 'square', 0.018);
+  }
+
+  skillArcFoundryCollapse(): void {
+    if (!this.ensure() || this.muted) return;
+    this.noise(this.sfxBus, 0.18, 0.14, 'lowpass', 2500, 280, 0, 0.9);
+    this.tone(this.sfxBus, 190, 34, 0.33, 'sine', 0.16);
+    this.tone(this.sfxBus, 1620, 470, 0.12, 'sawtooth', 0.05);
+    this.noise(this.sfxBus, 0.07, 0.08, 'bandpass', 3600, 1400, 0.02, 2.4);
+  }
+
+  skillBinaryCrush(): void {
+    if (!this.ensure() || this.muted) return;
+    this.tone(this.sfxBus, 780, 300, 0.46, 'triangle', 0.042);
+    this.tone(this.sfxBus, 640, 245, 0.46, 'sine', 0.042, 0.05);
+    this.noise(this.sfxBus, 0.5, 0.026, 'bandpass', 820, 280, 0, 1.2);
+  }
+
+  skillBinaryCrushHit(): void {
+    if (!this.ensure() || this.muted) return;
+    this.noise(this.sfxBus, 0.22, 0.14, 'lowpass', 1800, 210, 0, 0.8);
+    this.tone(this.sfxBus, 170, 33, 0.42, 'sine', 0.2);
+    this.noise(this.sfxBus, 0.075, 0.1, 'highpass', 4300, 2400, 0, 1);
+  }
+
   /** Distinct two-note cue when a ship skill comes off cooldown. */
   skillReady(): void {
     if (!this.ensure() || this.muted) return;
