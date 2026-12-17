@@ -30,7 +30,13 @@ export interface GameTextures {
   health: Texture;
   grid: Texture;
   vignette: Texture;
+  backdrop: Texture;
+  nebulaWisp: Texture;
+  starCloud: Texture;
+  sparkle: Texture;
   planet: Texture;
+  pulseRing: Texture;
+  sheen: Texture;
 }
 
 const SS = 2; // supersampling factor for canvas-drawn textures
@@ -744,29 +750,241 @@ export function createTextures(): GameTextures {
     );
   });
 
-  // Tileable grid texture (160 logical px per tile)
+  // Tileable tactical grid texture (160 logical px per tile, 80px sub-cells)
   const grid = canvasTexture(160, (ctx) => {
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.17)';
     ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, -80);
+    ctx.lineTo(0, 80);
+    ctx.moveTo(-80, 0);
+    ctx.lineTo(80, 0);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.56)';
+    ctx.lineWidth = 1.25;
+    ctx.shadowColor = 'rgba(255,255,255,0.9)';
+    ctx.shadowBlur = 4;
     ctx.beginPath();
     ctx.moveTo(-79.5, -80);
     ctx.lineTo(-79.5, 80);
     ctx.moveTo(-80, -79.5);
     ctx.lineTo(80, -79.5);
     ctx.stroke();
-    // intersection tick
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(0, -5);
-    ctx.lineTo(0, 5);
-    ctx.moveTo(-5, 0);
-    ctx.lineTo(5, 0);
+    ctx.moveTo(-79.5, -67.5);
+    ctx.lineTo(-79.5, -79.5);
+    ctx.lineTo(-67.5, -79.5);
+    ctx.moveTo(79.5, -67.5);
+    ctx.lineTo(79.5, -79.5);
+    ctx.lineTo(67.5, -79.5);
+    ctx.moveTo(-79.5, 67.5);
+    ctx.lineTo(-79.5, 79.5);
+    ctx.lineTo(-67.5, 79.5);
+    ctx.moveTo(79.5, 67.5);
+    ctx.lineTo(79.5, 79.5);
+    ctx.lineTo(67.5, 79.5);
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(0, 0, 1.4, 0, Math.PI * 2);
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -5.5);
+    ctx.lineTo(5.5, 0);
+    ctx.lineTo(0, 5.5);
+    ctx.lineTo(-5.5, 0);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 1.6, 0, Math.PI * 2);
     ctx.fill();
+  });
+
+  // Deep-space backdrop gradient.
+  const backdrop = (() => {
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    const base = ctx.createRadialGradient(
+      size * 0.5,
+      size * 0.42,
+      size * 0.04,
+      size * 0.5,
+      size * 0.52,
+      size * 0.78,
+    );
+    base.addColorStop(0, '#0a132a');
+    base.addColorStop(0.42, '#060b1b');
+    base.addColorStop(0.78, '#03060f');
+    base.addColorStop(1, '#020309');
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, size, size);
+    const upper = ctx.createRadialGradient(size * 0.78, size * 0.14, 0, size * 0.78, size * 0.14, size * 0.55);
+    upper.addColorStop(0, 'rgba(30,66,150,0.18)');
+    upper.addColorStop(1, 'rgba(30,66,150,0)');
+    ctx.fillStyle = upper;
+    ctx.fillRect(0, 0, size, size);
+    const lower = ctx.createRadialGradient(size * 0.16, size * 0.86, 0, size * 0.16, size * 0.86, size * 0.5);
+    lower.addColorStop(0, 'rgba(16,78,96,0.12)');
+    lower.addColorStop(1, 'rgba(16,78,96,0)');
+    ctx.fillStyle = lower;
+    ctx.fillRect(0, 0, size, size);
+    return Texture.from(canvas);
+  })();
+
+  // Organic wispy nebula band, tinted per sector.
+  const nebulaWisp = (() => {
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    let seed = 0x9e3779b9;
+    const rnd = (): number => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 95; i++) {
+      const t = i / 94;
+      const x = size * (0.05 + t * 0.9) + (rnd() - 0.5) * size * 0.07;
+      const y = size * (0.5 + Math.sin(t * 5.2 + 0.4) * 0.09 + (rnd() - 0.5) * 0.2);
+      const r = size * (0.035 + rnd() * 0.085);
+      const a = 0.05 + rnd() * 0.09;
+      const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, `rgba(255,255,255,${a.toFixed(3)})`);
+      grad.addColorStop(0.5, `rgba(255,255,255,${(a * 0.35).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    ctx.globalCompositeOperation = 'destination-in';
+    const mask = ctx.createRadialGradient(
+      size * 0.5,
+      size * 0.5,
+      size * 0.14,
+      size * 0.5,
+      size * 0.5,
+      size * 0.56,
+    );
+    mask.addColorStop(0, 'rgba(0,0,0,1)');
+    mask.addColorStop(0.62, 'rgba(0,0,0,0.72)');
+    mask.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = mask;
+    ctx.fillRect(0, 0, size, size);
+    return Texture.from(canvas);
+  })();
+
+  // One soft-edged dust lane, reused at opposite edges of the combat arena.
+  // Bake the turbulent detail once, not in the frame loop.
+  const starCloud = (() => {
+    const canvas = document.createElement('canvas');
+    const w = canvas.width = 640;
+    const h = canvas.height = 384;
+    const ctx = canvas.getContext('2d')!;
+    const image = ctx.createImageData(w, h);
+    let seed = 1977;
+    const noise = new Float32Array(256 * 256);
+    for (let i = 0; i < noise.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      noise[i] = seed / 4294967296 - 0.5;
+    }
+    function sample(x: number, y: number): number {
+      const ix = Math.floor(x);
+      const iy = Math.floor(y);
+      const a = (iy & 255) << 8;
+      const b = ((iy + 1) & 255) << 8;
+      const l = ix & 255;
+      const r = (ix + 1) & 255;
+      let u = x - ix;
+      let v = y - iy;
+      u *= u * (3 - 2 * u);
+      v *= v * (3 - 2 * v);
+      return (noise[a + l] * (1 - u) + noise[a + r] * u) * (1 - v)
+        + (noise[b + l] * (1 - u) + noise[b + r] * u) * v;
+    }
+    for (let y = 0; y < h; y++) {
+      const v = y / h - 0.5;
+      for (let x = 0; x < w; x++) {
+        const u = x / w - 0.5;
+        const edge = 1 - 4 * (u * u + v * v);
+        if (edge <= 0) continue;
+        const warp = sample(u * 6, v * 5) * 0.21 + sample(u * 16, v * 16) * 0.07;
+        const lane = v + u * 0.52 + warp;
+        let dust = 0;
+        for (let f = 8, weight = 1; f <= 256; f *= 2, weight *= 0.62) {
+          dust += sample(u * f, lane * f * 1.35) * weight;
+        }
+        const density = Math.max(0, 0.55 + dust);
+        const glow = Math.exp(-lane * lane * 24) + 0.6 * Math.exp(-lane * lane * 360);
+        const i = (y * w + x) * 4;
+        image.data[i] = image.data[i + 1] = image.data[i + 2] = 255;
+        image.data[i + 3] = 150 * edge * glow * density * density;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    // Distant pinpoints travel with the cloud, behind the moving foreground stars.
+    ctx.fillStyle = '#fff';
+    for (let i = 0; i < 900; i++) {
+      const x = Math.floor((noise[i] + 0.5) * w);
+      const y = Math.floor((noise[i + 900] + 0.5) * h);
+      const edge = 1 - (2 * x / w - 1) ** 2 - (2 * y / h - 1) ** 2;
+      if (edge <= 0) continue;
+      ctx.globalAlpha = edge * (0.55 + noise[i + 1800] * 0.85);
+      ctx.fillRect(x, y, 1, 1);
+    }
+    return Texture.from(canvas);
+  })();
+
+  // Four-point star glint.
+  const sparkle = canvasTexture(32, (ctx) => {
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = '#ffffff';
+    ctx.shadowBlur = 6;
+    ctx.globalAlpha = 0.95;
+    ctx.beginPath();
+    ctx.moveTo(0, -15);
+    ctx.lineTo(1.25, 0);
+    ctx.lineTo(0, 15);
+    ctx.lineTo(-1.25, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-15, 0);
+    ctx.lineTo(0, 1.25);
+    ctx.lineTo(15, 0);
+    ctx.lineTo(0, -1.25);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 0.45;
+    for (const rot of [Math.PI / 4, -Math.PI / 4]) {
+      ctx.save();
+      ctx.rotate(rot);
+      ctx.beginPath();
+      ctx.moveTo(0, -6.5);
+      ctx.lineTo(0.8, 0);
+      ctx.lineTo(0, 6.5);
+      ctx.lineTo(-0.8, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   });
 
   // Faint holographic planet with orbital rings.
@@ -851,6 +1069,55 @@ export function createTextures(): GameTextures {
     return Texture.from(canvas);
   })();
 
+  // Soft expanding scan pulse.
+  const pulseRing = (() => {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    const c = size / 2;
+    const grad = ctx.createRadialGradient(c, c, size * 0.28, c, c, size * 0.5);
+    grad.addColorStop(0, 'rgba(255,255,255,0)');
+    grad.addColorStop(0.45, 'rgba(255,255,255,0.025)');
+    grad.addColorStop(0.67, 'rgba(255,255,255,0.28)');
+    grad.addColorStop(0.73, 'rgba(255,255,255,0.1)');
+    grad.addColorStop(0.84, 'rgba(255,255,255,0.035)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    return Texture.from(canvas);
+  })();
+
+  // Sweeping light band.
+  const sheen = (() => {
+    const w = 512;
+    const h = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d')!;
+    const grad = ctx.createLinearGradient(0, 0, w, 0);
+    grad.addColorStop(0, 'rgba(255,255,255,0)');
+    grad.addColorStop(0.34, 'rgba(255,255,255,0.015)');
+    grad.addColorStop(0.47, 'rgba(255,255,255,0.08)');
+    grad.addColorStop(0.5, 'rgba(255,255,255,0.22)');
+    grad.addColorStop(0.53, 'rgba(255,255,255,0.08)');
+    grad.addColorStop(0.66, 'rgba(255,255,255,0.015)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'destination-in';
+    const mask = ctx.createLinearGradient(0, 0, 0, h);
+    mask.addColorStop(0, 'rgba(0,0,0,0)');
+    mask.addColorStop(0.28, 'rgba(0,0,0,0.45)');
+    mask.addColorStop(0.5, 'rgba(0,0,0,1)');
+    mask.addColorStop(0.72, 'rgba(0,0,0,0.45)');
+    mask.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = mask;
+    ctx.fillRect(0, 0, w, h);
+    return Texture.from(canvas);
+  })();
+
   // Screen vignette
   const vignette = (() => {
     const size = 512;
@@ -908,6 +1175,12 @@ export function createTextures(): GameTextures {
     health,
     grid,
     vignette,
+    backdrop,
+    nebulaWisp,
+    starCloud,
+    sparkle,
     planet,
+    pulseRing,
+    sheen,
   };
 }
